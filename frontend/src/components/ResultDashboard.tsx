@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   ShieldAlert,
   ShieldQuestion,
@@ -11,13 +12,26 @@ import {
   Info,
   PhoneCall,
   AlertTriangle,
+  Share2,
+  Check,
+  Download,
+  Highlighter,
+  Square,
+  CheckSquare,
+  Filter,
 } from "lucide-react";
-import type { AnalysisResponse, IndicatorSeverity, RiskCategory } from "../types";
+import type {
+  AnalysisResponse,
+  IndicatorSeverity,
+  RiskCategory,
+  RuleIndicator,
+} from "../types";
 import { DecisionTrace } from "./DecisionTrace";
 import { ReportDraftCard } from "./ReportDraftCard";
 
 interface ResultDashboardProps {
   result: AnalysisResponse;
+  analyzedText?: string | null;
 }
 
 const CATEGORY_STYLES: Record<
@@ -34,32 +48,32 @@ const CATEGORY_STYLES: Record<
 > = {
   HIGH_RISK: {
     outer: "border-2 border-rose-500 bg-rose-50/90 shadow-md",
-    topBar: "bg-rose-700 text-white",
+    topBar: "bg-gradient-to-r from-rose-700 to-rose-600 text-white",
     headline: "STOP — LIKELY SCAM (DO NOT PAY OR SHARE)",
-    actionCallout: "bg-rose-100 border-rose-300 text-rose-950",
+    actionCallout: "bg-rose-100/90 border-rose-300 text-rose-950",
     actionText:
       "Do NOT enter UPI PIN, scan QR, share OTP, or click links. If money was sent, call 1930 immediately.",
-    chip: "bg-white border-rose-300 text-rose-900",
+    chip: "bg-white hover:bg-rose-50 border-rose-300 text-rose-900",
     Icon: ShieldAlert,
   },
   VERIFY_INDEPENDENTLY: {
     outer: "border-2 border-amber-500 bg-amber-50/90 shadow-md",
-    topBar: "bg-amber-600 text-white",
+    topBar: "bg-gradient-to-r from-amber-600 to-amber-500 text-white",
     headline: "PAUSE — VERIFY BEFORE ACTING",
-    actionCallout: "bg-amber-100 border-amber-300 text-amber-950",
+    actionCallout: "bg-amber-100/90 border-amber-300 text-amber-950",
     actionText:
       "Do NOT use links or phone numbers from this message. Open your official bank/UPI app directly to check.",
-    chip: "bg-white border-amber-300 text-amber-900",
+    chip: "bg-white hover:bg-amber-50 border-amber-300 text-amber-900",
     Icon: ShieldQuestion,
   },
   SAFE_LOOKING: {
     outer: "border-2 border-emerald-500 bg-emerald-50/90 shadow-md",
-    topBar: "bg-emerald-700 text-white",
+    topBar: "bg-gradient-to-r from-emerald-700 to-emerald-600 text-white",
     headline: "LOOKS SAFE — NO SCAM SIGNALS FOUND",
-    actionCallout: "bg-emerald-100 border-emerald-300 text-emerald-950",
+    actionCallout: "bg-emerald-100/90 border-emerald-300 text-emerald-950",
     actionText:
       "No known scam triggers detected. Still confirm unrecognized transactions directly inside your official bank app.",
-    chip: "bg-white border-emerald-300 text-emerald-900",
+    chip: "bg-white hover:bg-emerald-50 border-emerald-300 text-emerald-900",
     Icon: ShieldCheck,
   },
 };
@@ -68,6 +82,13 @@ const SEVERITY_BADGE: Record<IndicatorSeverity, string> = {
   high: "bg-rose-100 text-rose-800 border-rose-200",
   medium: "bg-amber-100 text-amber-800 border-amber-200",
   low: "bg-slate-100 text-slate-700 border-slate-200",
+};
+
+const SEVERITY_HIGHLIGHT: Record<IndicatorSeverity, string> = {
+  high: "bg-rose-200/80 text-rose-950 border-b-2 border-rose-500 hover:bg-rose-300/80",
+  medium:
+    "bg-amber-200/80 text-amber-950 border-b-2 border-amber-500 hover:bg-amber-300/80",
+  low: "bg-slate-200/80 text-slate-900 border-b-2 border-slate-400 hover:bg-slate-300/80",
 };
 
 const GROUNDING_STATUS_LABEL: Record<string, { text: string; classes: string }> = {
@@ -89,15 +110,244 @@ const GROUNDING_STATUS_LABEL: Record<string, { text: string; classes: string }> 
   },
 };
 
-export function ResultDashboard({ result }: ResultDashboardProps) {
+interface HighlightSegment {
+  text: string;
+  indicatorIdx: number | null;
+  severity?: IndicatorSeverity;
+  title?: string;
+}
+
+function buildHighlightedSegments(
+  sourceText: string,
+  indicators: RuleIndicator[]
+): { segments: HighlightSegment[]; matchedCount: number } {
+  if (!sourceText.trim() || indicators.length === 0) {
+    return { segments: [{ text: sourceText, indicatorIdx: null }], matchedCount: 0 };
+  }
+
+  const lowerSource = sourceText.toLowerCase();
+  const spans: Array<{
+    start: number;
+    end: number;
+    indicatorIdx: number;
+    severity: IndicatorSeverity;
+    title: string;
+  }> = [];
+
+  indicators.forEach((ind, idx) => {
+    const ev = ind.evidence?.trim();
+    if (!ev || ev.length < 3) return;
+    const pos = lowerSource.indexOf(ev.toLowerCase());
+    if (pos !== -1) {
+      spans.push({
+        start: pos,
+        end: pos + ev.length,
+        indicatorIdx: idx,
+        severity: ind.severity,
+        title: ind.title,
+      });
+    }
+  });
+
+  if (spans.length === 0) {
+    return { segments: [{ text: sourceText, indicatorIdx: null }], matchedCount: 0 };
+  }
+
+  // Sort by start offset, preferring higher severity / longer span on ties
+  const sevWeight: Record<IndicatorSeverity, number> = { high: 3, medium: 2, low: 1 };
+  spans.sort((a, b) => {
+    if (a.start !== b.start) return a.start - b.start;
+    if (sevWeight[b.severity] !== sevWeight[a.severity]) {
+      return sevWeight[b.severity] - sevWeight[a.severity];
+    }
+    return b.end - a.end;
+  });
+
+  const nonOverlapping: typeof spans = [];
+  let cursor = 0;
+  for (const span of spans) {
+    if (span.start >= cursor) {
+      nonOverlapping.push(span);
+      cursor = span.end;
+    }
+  }
+
+  const segments: HighlightSegment[] = [];
+  let pos = 0;
+  for (const span of nonOverlapping) {
+    if (span.start > pos) {
+      segments.push({ text: sourceText.slice(pos, span.start), indicatorIdx: null });
+    }
+    segments.push({
+      text: sourceText.slice(span.start, span.end),
+      indicatorIdx: span.indicatorIdx,
+      severity: span.severity,
+      title: span.title,
+    });
+    pos = span.end;
+  }
+  if (pos < sourceText.length) {
+    segments.push({ text: sourceText.slice(pos), indicatorIdx: null });
+  }
+
+  return { segments, matchedCount: nonOverlapping.length };
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
+export function ResultDashboard({ result, analyzedText = null }: ResultDashboardProps) {
   const theme = CATEGORY_STYLES[result.risk_category];
   const CategoryIcon = theme.Icon;
   const groundingBadge =
     GROUNDING_STATUS_LABEL[result.verification.status] ??
     GROUNDING_STATUS_LABEL.unavailable;
 
+  const [severityFilter, setSeverityFilter] = useState<"all" | IndicatorSeverity>("all");
+  const [highlightedIdx, setHighlightedIdx] = useState<number | null>(null);
+  const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>({});
+  const [sharedCopied, setSharedCopied] = useState(false);
+
+  // Reset interactive local state when switching to a different analysis result
+  useEffect(() => {
+    setSeverityFilter("all");
+    setHighlightedIdx(null);
+    setCheckedActions({});
+    setSharedCopied(false);
+  }, [result.analysis_id]);
+
+  const counts = useMemo(() => {
+    let high = 0;
+    let medium = 0;
+    let low = 0;
+    for (const ind of result.indicators) {
+      if (ind.severity === "high") high += 1;
+      else if (ind.severity === "medium") medium += 1;
+      else low += 1;
+    }
+    return { high, medium, low };
+  }, [result.indicators]);
+
+  const filteredIndicators = useMemo(() => {
+    return result.indicators
+      .map((indicator, originalIdx) => ({ indicator, originalIdx }))
+      .filter(({ indicator }) =>
+        severityFilter === "all" ? true : indicator.severity === severityFilter
+      );
+  }, [result.indicators, severityFilter]);
+
+  const highlightedMessage = useMemo(() => {
+    if (!analyzedText) return null;
+    const built = buildHighlightedSegments(analyzedText, result.indicators);
+    return built.matchedCount > 0 ? built : null;
+  }, [analyzedText, result.indicators]);
+
+  const completedActionCount = useMemo(
+    () =>
+      result.recommended_actions.reduce(
+        (acc, _, idx) => acc + (checkedActions[idx] ? 1 : 0),
+        0
+      ),
+    [result.recommended_actions, checkedActions]
+  );
+
+  const jumpToIndicator = (index: number) => {
+    setSeverityFilter("all");
+    setHighlightedIdx(index);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`indicator-card-${index}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    setTimeout(() => {
+      setHighlightedIdx((prev) => (prev === index ? null : prev));
+    }, 1500);
+  };
+
+  const toggleAction = (idx: number) => {
+    setCheckedActions((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const buildShareText = () => {
+    const reasons =
+      result.indicators.length > 0
+        ? result.indicators.map((i) => `• [${i.severity.toUpperCase()}] ${i.title}`).join("\n")
+        : `• 0 scam indicators triggered (${result.safe_signals.length} safety checks passed)`;
+    return [
+      `KavachPay AI Triage Alert — ${theme.headline}`,
+      `Category: ${result.risk_category} (${result.heuristic_level_label})`,
+      ``,
+      `Summary: ${result.summary}`,
+      ``,
+      `Key Signals:`,
+      reasons,
+      ``,
+      `Immediate Advice: ${theme.actionText}`,
+      `India Cybercrime Helpline: 1930 | cybercrime.gov.in`,
+    ].join("\n");
+  };
+
+  const handleCopyShareAlert = async () => {
+    try {
+      await navigator.clipboard.writeText(buildShareText());
+      setSharedCopied(true);
+      setTimeout(() => setSharedCopied(false), 2000);
+    } catch {
+      // Ignore if clipboard unavailable
+    }
+  };
+
+  const handleDownloadReport = () => {
+    const lines = [
+      `KAVACHPAY AI — FRAUD TRIAGE REPORT`,
+      `Analysis ID: ${result.analysis_id}`,
+      `Verdict: ${result.risk_category} (${result.heuristic_level_label})`,
+      `Status: ${result.status}`,
+      ``,
+      `SUMMARY`,
+      result.summary,
+      ``,
+      `MATCHED INDICATORS (${result.indicators.length})`,
+      ...(result.indicators.length > 0
+        ? result.indicators.map(
+            (i, idx) =>
+              `${idx + 1}. [${i.severity.toUpperCase()}] ${i.title} (${i.code})\n   Evidence: "${i.evidence}"\n   Explanation: ${i.explanation}`
+          )
+        : ["None"]),
+      ``,
+      `SAFE SIGNALS (${result.safe_signals.length})`,
+      ...(result.safe_signals.length > 0
+        ? result.safe_signals.map((s) => `- ${s}`)
+        : ["None"]),
+      ``,
+      `RECOMMENDED NEXT STEPS`,
+      ...result.recommended_actions.map((a, idx) => `${idx + 1}. ${a}`),
+      ``,
+      ...(result.report_draft
+        ? [
+            `1930 REPORT DRAFT (${result.report_draft.helpline})`,
+            `Subject: ${result.report_draft.subject}`,
+            result.report_draft.body,
+            ``,
+          ]
+        : []),
+      `DISCLAIMER`,
+      result.disclaimer,
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `kavachpay-triage-${result.analysis_id.slice(0, 8)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-fade-slide-up">
       {/* One-Pass Verdict Hero Card */}
       <section
         role="status"
@@ -114,12 +364,40 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
               {theme.headline}
             </span>
           </div>
-          <span className="rounded-md bg-black/20 px-2.5 py-1 text-xs font-mono font-bold tracking-wider">
-            {result.risk_category}
-          </span>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyShareAlert}
+              className="inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-1 text-xs font-semibold text-white transition"
+            >
+              {sharedCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Alert Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>Copy Family Alert</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadReport}
+              className="inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-1 text-xs font-semibold text-white transition"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export .txt</span>
+            </button>
+            <span className="rounded-md bg-black/25 px-2.5 py-1 text-xs font-mono font-bold tracking-wider">
+              {result.risk_category}
+            </span>
+          </div>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="p-4 sm:p-5 space-y-4">
           {result.status === "partial_fallback" && (
             <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-100/90 px-3.5 py-2.5 text-xs font-medium text-amber-950">
               <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
@@ -149,7 +427,7 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
               <div className="flex flex-wrap gap-2 pl-7">
                 <a
                   href="tel:1930"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-bold text-white transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-bold text-white transition shadow-xs"
                 >
                   <PhoneCall className="h-3.5 w-3.5" />
                   <span>Call 1930 Helpline</span>
@@ -176,16 +454,62 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
             )}
           </div>
 
-          {/* At-a-Glance Trigger Chips */}
+          {/* Signal Breakdown Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                High-Severity Flags
+              </p>
+              <p
+                className={`text-lg font-extrabold ${
+                  counts.high > 0 ? "text-rose-700" : "text-slate-800"
+                }`}
+              >
+                {counts.high}
+              </p>
+            </div>
+            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Medium / Low Flags
+              </p>
+              <p
+                className={`text-lg font-extrabold ${
+                  counts.medium > 0 ? "text-amber-700" : "text-slate-800"
+                }`}
+              >
+                {counts.medium + counts.low}
+              </p>
+            </div>
+            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Safe Checks Passed
+              </p>
+              <p className="text-lg font-extrabold text-emerald-700">
+                {result.safe_signals.length}
+              </p>
+            </div>
+            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Web Grounding
+              </p>
+              <p className="text-xs font-bold text-slate-800 mt-1 truncate">
+                {groundingBadge.text}
+              </p>
+            </div>
+          </div>
+
+          {/* Clickable At-a-Glance Trigger Chips */}
           {result.indicators.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Why:
+                Why (click to inspect):
               </span>
               {result.indicators.map((ind, idx) => (
-                <span
+                <button
                   key={`chip-${ind.code}-${idx}`}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${theme.chip}`}
+                  type="button"
+                  onClick={() => jumpToIndicator(idx)}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${theme.chip}`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
@@ -197,7 +521,7 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
                     }`}
                   />
                   {ind.title}
-                </span>
+                </button>
               ))}
             </div>
           ) : (
@@ -212,7 +536,7 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
             </div>
           )}
 
-          {/* Concise 1-sentence summary + label */}
+          {/* Concise summary + ID */}
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 pt-0.5">
             <p className="text-sm text-slate-800 leading-relaxed">
               <span className="font-semibold text-slate-900">
@@ -232,29 +556,105 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
         </div>
       </section>
 
-      {/* Matched Risk Indicators */}
-      {result.indicators.length > 0 && (
+      {/* Interactive Inline Highlighted Evidence View (for text scans with matches) */}
+      {highlightedMessage && (
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-            Matched Risk Indicators ({result.indicators.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Highlighter className="h-4 w-4 text-indigo-600" />
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                Suspicious Phrases Highlighted in Your Message
+              </h3>
+            </div>
+            <span className="text-xs text-slate-500">
+              Click any highlighted phrase to jump to its explanation
+            </span>
+          </div>
+
+          <div className="rounded-lg bg-slate-50 border border-slate-200 p-3.5 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap break-words font-mono">
+            {highlightedMessage.segments.map((seg, idx) =>
+              seg.indicatorIdx !== null && seg.severity ? (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => jumpToIndicator(seg.indicatorIdx!)}
+                  title={`${seg.title} — click to inspect`}
+                  className={`inline rounded px-1 py-0.5 mx-0.5 font-semibold transition cursor-pointer ${SEVERITY_HIGHLIGHT[seg.severity]}`}
+                >
+                  {seg.text}
+                </button>
+              ) : (
+                <span key={idx}>{seg.text}</span>
+              )
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Matched Risk Indicators with Interactive Severity Filters */}
+      {result.indicators.length > 0 && (
+        <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <Filter className="h-4 w-4 text-slate-600" />
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                Matched Risk Indicators ({result.indicators.length})
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(
+                [
+                  { id: "all", label: `All (${result.indicators.length})` },
+                  { id: "high", label: `High (${counts.high})` },
+                  { id: "medium", label: `Medium (${counts.medium})` },
+                  { id: "low", label: `Low (${counts.low})` },
+                ] as const
+              ).map((tab) => {
+                if (tab.id !== "all" && counts[tab.id] === 0) return null;
+                const active = severityFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSeverityFilter(tab.id)}
+                    className={`rounded-full px-3 py-1 font-semibold border transition ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="space-y-3">
-            {result.indicators.map((ind, idx) => (
+            {filteredIndicators.map(({ indicator: ind, originalIdx }) => (
               <div
-                key={`${ind.code}-${idx}`}
-                className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                key={`${ind.code}-${originalIdx}`}
+                id={`indicator-card-${originalIdx}`}
+                className={`rounded-xl border p-3.5 space-y-2 transition-all ${
+                  highlightedIdx === originalIdx
+                    ? "border-indigo-500 bg-indigo-50/40 animate-indicator-flash"
+                    : "border-slate-200 bg-slate-50/50"
+                }`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${SEVERITY_BADGE[ind.severity]}`}
-                  >
-                    {ind.severity}
-                  </span>
-                  <span
-                    title={`Rule ID: ${ind.code}`}
-                    className="text-sm font-semibold text-slate-900"
-                  >
-                    {ind.title}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${SEVERITY_BADGE[ind.severity]}`}
+                    >
+                      {ind.severity}
+                    </span>
+                    <span className="text-sm font-semibold text-slate-900">
+                      {ind.title}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {ind.code}
                   </span>
                 </div>
 
@@ -345,7 +745,7 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
         </section>
       )}
 
-      {/* Google Search Grounding Card (hidden when not requested to reduce noise) */}
+      {/* Google Search Grounding Card */}
       {result.verification.status !== "not_requested" && (
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -368,39 +768,69 @@ export function ResultDashboard({ result }: ResultDashboardProps) {
 
           {result.verification.sources.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1">
-              {result.verification.sources.map((src, idx) => (
-                <a
-                  key={`${src.url}-${idx}`}
-                  href={src.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-800 transition"
-                >
-                  <span className="truncate max-w-[240px]">{src.title}</span>
-                  <ExternalLink className="h-3 w-3 text-slate-500 shrink-0" />
-                </a>
-              ))}
+              {result.verification.sources
+                .filter((src) => isSafeHttpUrl(src.url))
+                .map((src, idx) => (
+                  <a
+                    key={`${src.url}-${idx}`}
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-800 transition"
+                  >
+                    <span className="truncate max-w-[240px]">{src.title}</span>
+                    <ExternalLink className="h-3 w-3 text-slate-500 shrink-0" />
+                  </a>
+                ))}
             </div>
           )}
         </section>
       )}
 
-      {/* Recommended Actions & Uncertainties Side-by-Side */}
+      {/* Interactive Checklist & Uncertainties Side-by-Side */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-            Recommended Next Steps
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              Interactive Safety Checklist
+            </h3>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                completedActionCount === result.recommended_actions.length &&
+                result.recommended_actions.length > 0
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {completedActionCount}/{result.recommended_actions.length} done
+            </span>
+          </div>
+
           <ul className="space-y-2">
-            {result.recommended_actions.map((action, idx) => (
-              <li
-                key={idx}
-                className="flex items-start gap-2 text-sm text-slate-700 leading-relaxed"
-              >
-                <ArrowRight className="h-4 w-4 text-slate-500 mt-1 shrink-0" />
-                <span>{action}</span>
-              </li>
-            ))}
+            {result.recommended_actions.map((action, idx) => {
+              const done = Boolean(checkedActions[idx]);
+              return (
+                <li key={idx}>
+                  <button
+                    type="button"
+                    onClick={() => toggleAction(idx)}
+                    aria-pressed={done}
+                    className={`w-full text-left flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm leading-relaxed transition ${
+                      done
+                        ? "bg-emerald-50/70 border-emerald-200 text-emerald-900 line-through opacity-80"
+                        : "bg-slate-50/50 hover:bg-slate-100/70 border-slate-200/80 text-slate-700"
+                    }`}
+                  >
+                    {done ? (
+                      <CheckSquare className="h-4 w-4 text-emerald-600 mt-1 shrink-0" />
+                    ) : (
+                      <Square className="h-4 w-4 text-slate-400 mt-1 shrink-0" />
+                    )}
+                    <span>{action}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
 

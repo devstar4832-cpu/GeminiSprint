@@ -133,7 +133,7 @@ export function ThinkingPanel({
 
           <div
             ref={scrollRef}
-            className="max-h-72 overflow-y-auto pr-2 space-y-2 text-xs sm:text-sm font-mono leading-relaxed whitespace-pre-wrap"
+            className="thin-scrollbar max-h-72 overflow-y-auto pr-2 space-y-2 text-xs sm:text-sm font-mono leading-relaxed whitespace-pre-wrap"
           >
             {thinking && thinking.trim() ? (
               <>

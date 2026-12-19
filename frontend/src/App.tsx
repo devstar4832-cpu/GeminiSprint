@@ -1,4 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Brain,
+  Clock,
+  History,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
+  Trash2,
+} from "lucide-react";
 import {
   analyzeFile,
   analyzeFileStream,
@@ -11,7 +20,7 @@ import { InputPanel, type InputTab } from "./components/InputPanel";
 import { ResultDashboard } from "./components/ResultDashboard";
 import { SampleBar } from "./components/SampleBar";
 import { ThinkingPanel } from "./components/ThinkingPanel";
-import type { AnalysisResponse, SampleScenario } from "./types";
+import type { AnalysisResponse, RiskCategory, SampleScenario } from "./types";
 
 const PROGRESS_STAGES = [
   { id: "reading", label: "Reading Input" },
@@ -19,22 +28,118 @@ const PROGRESS_STAGES = [
   { id: "rules_and_grounding", label: "Rules & Verification" },
 ];
 
+const HISTORY_STORAGE_KEY = "kavachpay_session_history_v1";
+const MAX_HISTORY_ITEMS = 6;
+
+interface ScanHistoryEntry {
+  id: string;
+  label: string;
+  riskCategory: RiskCategory;
+  timestamp: string;
+  analyzedText: string | null;
+  result: AnalysisResponse;
+}
+
+function loadSessionHistory(): ScanHistoryEntry[] {
+  try {
+    const raw = sessionStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, MAX_HISTORY_ITEMS) as ScanHistoryEntry[];
+  } catch {
+    return [];
+  }
+}
+
+function saveSessionHistory(items: ScanHistoryEntry[]): void {
+  try {
+    sessionStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS))
+    );
+  } catch {
+    // Ignore storage quota or private mode restrictions
+  }
+}
+
+const HISTORY_PILL_STYLE: Record<
+  RiskCategory,
+  { badge: string; Icon: typeof ShieldAlert }
+> = {
+  HIGH_RISK: {
+    badge: "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100",
+    Icon: ShieldAlert,
+  },
+  VERIFY_INDEPENDENTLY: {
+    badge: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100",
+    Icon: ShieldQuestion,
+  },
+  SAFE_LOOKING: {
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
+    Icon: ShieldCheck,
+  },
+};
+
 export function App() {
   const [activeTab, setActiveTab] = useState<InputTab>("text");
   const [textContent, setTextContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileContext, setFileContext] = useState("");
   const [verificationRequested, setVerificationRequested] = useState(true);
+  const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
+  const [analyzedText, setAnalyzedText] = useState<string | null>(null);
   const [liveThinking, setLiveThinking] = useState("");
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [streamStage, setStreamStage] = useState<string>("reading");
   const [thinkingOpen, setThinkingOpen] = useState(false);
+  const [history, setHistory] = useState<ScanHistoryEntry[]>(() =>
+    loadSessionHistory()
+  );
 
   const abortRef = useRef<AbortController | null>(null);
+  const resultSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    const started = performance.now();
+    setElapsedMs(0);
+    const interval = window.setInterval(() => {
+      setElapsedMs(performance.now() - started);
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [loading]);
+
+  const recordHistory = (
+    data: AnalysisResponse,
+    label: string,
+    sourceText: string | null
+  ) => {
+    const entry: ScanHistoryEntry = {
+      id: data.analysis_id,
+      label: label.length > 36 ? `${label.slice(0, 36)}…` : label,
+      riskCategory: data.risk_category,
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      analyzedText: sourceText,
+      result: data,
+    };
+    setHistory((prev) => {
+      const next = [entry, ...prev.filter((item) => item.id !== entry.id)].slice(
+        0,
+        MAX_HISTORY_ITEMS
+      );
+      saveSessionHistory(next);
+      return next;
+    });
+  };
 
   const beginRequest = (): AbortController => {
     abortRef.current?.abort();
@@ -49,8 +154,29 @@ export function App() {
     return controller;
   };
 
-  const runTextAnalysis = async (content: string, verify: boolean) => {
+  const scrollToResult = () => {
+    requestAnimationFrame(() => {
+      resultSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  };
+
+  const handleCancel = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setStreamStatus(null);
+  };
+
+  const runTextAnalysis = async (
+    content: string,
+    verify: boolean,
+    customLabel?: string
+  ) => {
     const controller = beginRequest();
+    setAnalyzedText(content);
     setStreamStatus("Connecting to Gemini stream...");
     try {
       let data: AnalysisResponse;
@@ -77,6 +203,12 @@ export function App() {
         if (!liveThinking && data.agent_thinking) {
           setLiveThinking(data.agent_thinking);
         }
+        recordHistory(
+          data,
+          customLabel ?? content.trim().split(/\s+/).slice(0, 5).join(" "),
+          content
+        );
+        scrollToResult();
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -94,6 +226,7 @@ export function App() {
   const runFileAnalysis = async () => {
     if (!selectedFile) return;
     const controller = beginRequest();
+    setAnalyzedText(null);
     setStreamStatus("Uploading artifact & streaming Gemini thoughts...");
     try {
       let data: AnalysisResponse;
@@ -129,6 +262,8 @@ export function App() {
         if (!liveThinking && data.agent_thinking) {
           setLiveThinking(data.agent_thinking);
         }
+        recordHistory(data, selectedFile.name, null);
+        scrollToResult();
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -144,10 +279,35 @@ export function App() {
   };
 
   const handleSelectSample = (sample: SampleScenario) => {
+    setActiveSampleId(sample.id);
     setActiveTab("text");
     setTextContent(sample.content);
     setVerificationRequested(sample.verificationRecommended);
-    void runTextAnalysis(sample.content, sample.verificationRecommended);
+    void runTextAnalysis(sample.content, sample.verificationRecommended, sample.label);
+  };
+
+  const handleTextChange = (value: string) => {
+    setActiveSampleId(null);
+    setTextContent(value);
+  };
+
+  const handleSelectHistory = (entry: ScanHistoryEntry) => {
+    if (loading) return;
+    setError(null);
+    setActiveSampleId(null);
+    setResult(entry.result);
+    setAnalyzedText(entry.analyzedText);
+    setLiveThinking(entry.result.agent_thinking ?? "");
+    if (entry.analyzedText) {
+      setActiveTab("text");
+      setTextContent(entry.analyzedText);
+    }
+    scrollToResult();
+  };
+
+  const handleClearHistory = () => {
+    setHistory([]);
+    saveSessionHistory([]);
   };
 
   const handleRetry = () => {
@@ -162,6 +322,9 @@ export function App() {
     0,
     PROGRESS_STAGES.findIndex((s) => s.id === streamStage)
   );
+  const progressPercent = Math.round(
+    ((activeStageIdx + 0.65) / PROGRESS_STAGES.length) * 100
+  );
   const showThinkingPanel = loading || Boolean(result) || Boolean(liveThinking);
   const thinkingText = result?.agent_thinking ?? (liveThinking || null);
 
@@ -170,13 +333,17 @@ export function App() {
       <HeaderBanner />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-        <SampleBar onSelectSample={handleSelectSample} disabled={loading} />
+        <SampleBar
+          onSelectSample={handleSelectSample}
+          disabled={loading}
+          activeSampleId={activeSampleId}
+        />
 
         <InputPanel
           activeTab={activeTab}
           onTabChange={setActiveTab}
           textContent={textContent}
-          onTextChange={setTextContent}
+          onTextChange={handleTextChange}
           selectedFile={selectedFile}
           onFileChange={setSelectedFile}
           fileContext={fileContext}
@@ -189,60 +356,138 @@ export function App() {
             void runTextAnalysis(textContent, verificationRequested)
           }
           onSubmitFile={() => void runFileAnalysis()}
+          onCancel={handleCancel}
           onRetry={handleRetry}
         />
 
-        {loading && (
+        {/* Recent Session Scans Bar */}
+        {history.length > 0 && (
           <section
-            aria-label="Analysis progress"
-            className="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-sm"
+            aria-label="Recent scans in this session"
+            className="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2.5"
           >
-            <ol className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-semibold">
-              {PROGRESS_STAGES.map((stage, idx) => {
-                const isDone = idx < activeStageIdx;
-                const isCurrent = idx === activeStageIdx;
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                <History className="h-3.5 w-3.5 text-slate-500" />
+                Recent Scans:
+              </span>
+              {history.map((entry) => {
+                const style = HISTORY_PILL_STYLE[entry.riskCategory];
+                const Icon = style.Icon;
+                const isSelected = result?.analysis_id === entry.id;
                 return (
-                  <li
-                    key={stage.id}
-                    className={`inline-flex items-center gap-1.5 ${
-                      isDone
-                        ? "text-emerald-700"
-                        : isCurrent
-                        ? "text-slate-900"
-                        : "text-slate-400"
-                    }`}
+                  <button
+                    key={entry.id}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleSelectHistory(entry)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
+                      style.badge
+                    } ${isSelected ? "ring-2 ring-slate-900/20 font-semibold" : ""}`}
                   >
-                    <span
-                      className={`h-5 w-5 rounded-full inline-flex items-center justify-center text-[10px] font-bold ${
-                        isDone
-                          ? "bg-emerald-600 text-white"
-                          : isCurrent
-                          ? "bg-slate-900 text-white animate-pulse"
-                          : "bg-slate-200 text-slate-500"
-                      }`}
-                    >
-                      {idx + 1}
-                    </span>
-                    <span>{stage.label}</span>
-                  </li>
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="max-w-[160px] truncate">{entry.label}</span>
+                    <span className="text-[10px] opacity-70">{entry.timestamp}</span>
+                  </button>
                 );
               })}
-            </ol>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearHistory}
+              disabled={loading}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-rose-600 transition"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>Clear</span>
+            </button>
           </section>
         )}
 
-        {/* Single persistent ResultDashboard + ThinkingPanel prevents scroll/remount jump */}
-        {result && <ResultDashboard result={result} />}
+        {/* Live Animated Pipeline Stepper */}
+        {loading && (
+          <section
+            aria-label="Analysis progress"
+            className="bg-white rounded-xl border border-indigo-200 px-4 sm:px-5 py-4 shadow-sm space-y-3 animate-fade-slide-up"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ol className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-semibold">
+                {PROGRESS_STAGES.map((stage, idx) => {
+                  const isDone = idx < activeStageIdx;
+                  const isCurrent = idx === activeStageIdx;
+                  return (
+                    <li
+                      key={stage.id}
+                      className={`inline-flex items-center gap-1.5 ${
+                        isDone
+                          ? "text-emerald-700"
+                          : isCurrent
+                          ? "text-indigo-900"
+                          : "text-slate-400"
+                      }`}
+                    >
+                      <span
+                        className={`h-5 w-5 rounded-full inline-flex items-center justify-center text-[10px] font-bold ${
+                          isDone
+                            ? "bg-emerald-600 text-white"
+                            : isCurrent
+                            ? "bg-indigo-600 text-white animate-pulse"
+                            : "bg-slate-200 text-slate-500"
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span>{stage.label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
 
-        {showThinkingPanel && (
-          <ThinkingPanel
-            thinking={thinkingText}
-            isOpen={thinkingOpen}
-            onToggle={() => setThinkingOpen((prev) => !prev)}
-            isStreaming={loading}
-            statusMessage={streamStatus}
-          />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setThinkingOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 transition"
+                >
+                  <Brain className="h-3 w-3" />
+                  <span>{thinkingOpen ? "Hide Thinking" : "Watch Live Thinking"}</span>
+                </button>
+                <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-500">
+                  <Clock className="h-3.5 w-3.5" />
+                  {(elapsedMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-300"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+
+            {streamStatus && (
+              <p className="text-xs text-slate-600">{streamStatus}</p>
+            )}
+          </section>
         )}
+
+        {/* Result Cockpit & Thinking Panel */}
+        <div ref={resultSectionRef} className="space-y-5 scroll-mt-4">
+          {result && (
+            <ResultDashboard result={result} analyzedText={analyzedText} />
+          )}
+
+          {showThinkingPanel && (
+            <ThinkingPanel
+              thinking={thinkingText}
+              isOpen={thinkingOpen}
+              onToggle={() => setThinkingOpen((prev) => !prev)}
+              isStreaming={loading}
+              statusMessage={streamStatus}
+            />
+          )}
+        </div>
       </main>
     </div>
   );

@@ -1,13 +1,65 @@
-import { Sparkles } from "lucide-react";
+import {
+  Sparkles,
+  QrCode,
+  Link2,
+  FileSpreadsheet,
+  ShieldCheck,
+  ArrowUpRight,
+} from "lucide-react";
 import { SAMPLE_SCENARIOS } from "../data/samples";
 import type { SampleScenario } from "../types";
 
 interface SampleBarProps {
   onSelectSample: (sample: SampleScenario) => void;
   disabled: boolean;
+  activeSampleId?: string | null;
 }
 
-export function SampleBar({ onSelectSample, disabled }: SampleBarProps) {
+const SCENARIO_META: Record<
+  string,
+  {
+    badgeClasses: string;
+    hoverBorder: string;
+    activeBorder: string;
+    iconClasses: string;
+    Icon: typeof QrCode;
+  }
+> = {
+  "upi-pin-receive": {
+    badgeClasses: "bg-rose-100 text-rose-800 border-rose-200",
+    hoverBorder: "hover:border-rose-300 hover:bg-rose-50/40",
+    activeBorder: "border-rose-500 bg-rose-50/60 ring-1 ring-rose-500/30",
+    iconClasses: "text-rose-600",
+    Icon: QrCode,
+  },
+  "sbi-kyc-phishing": {
+    badgeClasses: "bg-amber-100 text-amber-800 border-amber-200",
+    hoverBorder: "hover:border-amber-300 hover:bg-amber-50/40",
+    activeBorder: "border-amber-500 bg-amber-50/60 ring-1 ring-amber-500/30",
+    iconClasses: "text-amber-600",
+    Icon: Link2,
+  },
+  "doctored-invoice": {
+    badgeClasses: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    hoverBorder: "hover:border-indigo-300 hover:bg-indigo-50/40",
+    activeBorder: "border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/30",
+    iconClasses: "text-indigo-600",
+    Icon: FileSpreadsheet,
+  },
+  "legit-bank-alert": {
+    badgeClasses: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    hoverBorder: "hover:border-emerald-300 hover:bg-emerald-50/40",
+    activeBorder: "border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500/30",
+    iconClasses: "text-emerald-600",
+    Icon: ShieldCheck,
+  },
+};
+
+export function SampleBar({
+  onSelectSample,
+  disabled,
+  activeSampleId = null,
+}: SampleBarProps) {
   return (
     <section
       aria-label="Sample fraud triage scenarios"
@@ -15,33 +67,61 @@ export function SampleBar({ onSelectSample, disabled }: SampleBarProps) {
     >
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-slate-600" />
-          <h2 className="text-sm font-semibold text-slate-800">
-            1-Click Indian Scam &amp; Control Scenarios
+          <Sparkles className="h-4 w-4 text-indigo-600" />
+          <h2 className="text-sm font-semibold text-slate-900">
+            1-Click Indian Scam &amp; Safe Control Scenarios
           </h2>
         </div>
         <span className="text-xs text-slate-500 hidden sm:inline">
-          Click any scenario to load &amp; analyze
+          Click any card to test live triage
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {SAMPLE_SCENARIOS.map((sample) => (
-          <button
-            key={sample.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelectSample(sample)}
-            className="text-left rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition p-3 flex flex-col justify-between gap-1.5"
-          >
-            <span className="inline-block w-fit rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-              {sample.badge}
-            </span>
-            <span className="text-xs font-medium text-slate-900 leading-snug">
-              {sample.label}
-            </span>
-          </button>
-        ))}
+        {SAMPLE_SCENARIOS.map((sample) => {
+          const meta = SCENARIO_META[sample.id] ?? {
+            badgeClasses: "bg-slate-100 text-slate-700 border-slate-200",
+            hoverBorder: "hover:border-slate-300 hover:bg-slate-100",
+            activeBorder: "border-slate-900 bg-slate-100",
+            iconClasses: "text-slate-600",
+            Icon: Sparkles,
+          };
+          const Icon = meta.Icon;
+          const isActive = activeSampleId === sample.id;
+
+          return (
+            <button
+              key={sample.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelectSample(sample)}
+              className={`group text-left rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
+                isActive
+                  ? meta.activeBorder
+                  : `border-slate-200 bg-slate-50/50 ${meta.hoverBorder}`
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClasses}`}
+                >
+                  <Icon className={`h-3 w-3 ${meta.iconClasses}`} />
+                  {sample.badge}
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-900 leading-snug">
+                  {sample.label}
+                </p>
+                <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                  {sample.content}
+                </p>
+              </div>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
