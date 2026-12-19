@@ -3,7 +3,8 @@ FROM node:20-slim AS frontend-builder
 WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN npm ci
-COPY frontend/ ./
+COPY frontend/index.html frontend/postcss.config.js frontend/tailwind.config.js frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/src ./src
 RUN npm run build
 
 # Stage 2: Python FastAPI backend + static frontend (non-root)
