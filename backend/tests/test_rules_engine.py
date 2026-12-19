@@ -340,3 +340,32 @@ def test_vishing_coercion_rule_positive_and_negative() -> None:
         raw_text="Hi, calling from courier office to confirm your delivery address for today afternoon.",
     )
     assert all(i.code != "vishing_coercion_or_impersonation" for i in safe_inds)
+
+
+def test_devanagari_rules_and_multilingual_prompt() -> None:
+    inds_pin, _, _ = evaluate_rules(
+        _base_evidence(),
+        raw_text="पैसे लेने के लिए यूपीआई पिन डालो अभी",
+    )
+    assert any(i.code == "pin_to_receive_money" for i in inds_pin)
+
+    inds_otp, _, _ = evaluate_rules(
+        _base_evidence(),
+        raw_text="खाता बंद हो जाएगा, तुरंत ओटीपी बताओ",
+    )
+    codes = {i.code for i in inds_otp}
+    assert "otp_or_credential_request" in codes
+    assert "urgency_or_fear_manipulation" in codes
+
+    inds_vish, _, _ = evaluate_rules(
+        _base_evidence(),
+        raw_text="तुम्ही डिजिटल अरेस्ट मध्ये आहात, कॉल कट करू नका आणि कोणालाही सांगू नका",
+    )
+    assert any(i.code == "vishing_coercion_or_impersonation" for i in inds_vish)
+
+    mr_prompt = build_text_extraction_prompt("चाचणी संदेश", language="mr")
+    assert "मराठी (Marathi)" in mr_prompt
+    assert "VERBATIM" in mr_prompt
+
+    en_prompt = build_text_extraction_prompt("test message", language="en")
+    assert "OUTPUT LANGUAGE REQUIREMENT" not in en_prompt

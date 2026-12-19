@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, AlertTriangle, PhoneCall, Activity } from "lucide-react";
+import { ShieldCheck, AlertTriangle, PhoneCall, Activity, Languages } from "lucide-react";
+import { LANGUAGE_OPTIONS, UI_COPY, type AppLanguage } from "../i18n";
+
+interface HeaderBannerProps {
+  language: AppLanguage;
+  onLanguageChange: (lang: AppLanguage) => void;
+}
 
 interface HealthState {
   state: "checking" | "ready" | "degraded" | "offline";
   model?: string;
 }
 
-export function HeaderBanner() {
+export function HeaderBanner({ language, onLanguageChange }: HeaderBannerProps) {
+  const copy = UI_COPY[language];
   const [health, setHealth] = useState<HealthState>({ state: "checking" });
 
   useEffect(() => {
@@ -91,42 +98,63 @@ export function HeaderBanner() {
                     }`}
                   />
                   {health.state === "ready" ? (
-                    <span>AI Shield Online</span>
+                    <span>{copy.statusOnline}</span>
                   ) : health.state === "degraded" ? (
-                    <span>Fallback Rules Only</span>
+                    <span>{copy.statusFallback}</span>
                   ) : health.state === "offline" ? (
-                    <span>Backend Offline</span>
+                    <span>{copy.statusOffline}</span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
                       <Activity className="h-3 w-3" />
-                      Checking
+                      {copy.statusChecking}
                     </span>
                   )}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-300">
-                UPI, Phishing &amp; Invoice Scam Triage Shield
+                {copy.subtitle}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <label
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-800/90 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-100 transition cursor-pointer"
+              title="Switch UI, AI explanation, voice dictation & spoken alert language"
+            >
+              <Languages className="h-3.5 w-3.5 text-indigo-300 shrink-0" />
+              <span className="sr-only">Language</span>
+              <select
+                aria-label="Select language"
+                value={language}
+                onChange={(e) => onLanguageChange(e.target.value as AppLanguage)}
+                className="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.code}
+                    value={opt.code}
+                    className="bg-slate-900 text-white"
+                  >
+                    {opt.nativeName} ({opt.englishName})
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <a
               href="tel:1930"
               className="inline-flex items-center gap-1.5 rounded-full bg-rose-600/90 hover:bg-rose-500 border border-rose-400/40 px-3 py-1.5 text-xs font-semibold text-white transition shadow-xs"
             >
               <PhoneCall className="h-3.5 w-3.5 shrink-0" />
-              <span>1930 Cyber Helpline</span>
+              <span>{copy.helplineButton}</span>
             </a>
           </div>
         </div>
 
         <div className="inline-flex items-center gap-2 rounded-lg bg-slate-800/75 border border-slate-700/80 px-3 py-1.5 text-xs font-medium text-amber-200/95">
           <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span>
-            Decision-support triage only — never share OTPs or enter UPI PIN to
-            receive money. Submitted links are analyzed offline and never fetched.
-          </span>
+          <span>{copy.safetyBanner}</span>
         </div>
       </div>
     </header>

@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, ListChecks } from "lucide-react";
+import { UI_COPY, type AppLanguage } from "../i18n";
 
 interface DecisionTraceProps {
   steps: string[];
+  language?: AppLanguage;
 }
 
-export function DecisionTrace({ steps }: DecisionTraceProps) {
+export function DecisionTrace({ steps, language = "en" }: DecisionTraceProps) {
+  const copy = UI_COPY[language];
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -32,7 +35,7 @@ export function DecisionTrace({ steps }: DecisionTraceProps) {
         <div className="flex items-center gap-2">
           <ListChecks className="h-4 w-4 text-slate-600" />
           <span className="text-sm font-semibold text-slate-900">
-            Decision Trace (Gemini Evidence vs. Deterministic Rules)
+            {copy.traceHeading}
           </span>
         </div>
         {expanded ? (
@@ -53,12 +56,12 @@ export function DecisionTrace({ steps }: DecisionTraceProps) {
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Copied Trace</span>
+                  <span>{copy.copiedTrace}</span>
                 </>
               ) : (
                 <>
                   <Copy className="h-3.5 w-3.5" />
-                  <span>Copy Trace</span>
+                  <span>{copy.copyTrace}</span>
                 </>
               )}
             </button>

@@ -4,6 +4,15 @@ from typing import Literal
 import uuid
 
 from app.config import Settings
+from app.i18n import (
+    get_disclaimer,
+    get_heuristic_label,
+    localize_indicators,
+    localize_recommended_actions,
+    localize_report_draft,
+    localize_safe_signals,
+    normalize_language,
+)
 from app.rules_engine import evaluate_rules
 from app.schemas import (
     AnalysisResponse,
@@ -151,14 +160,54 @@ def build_analysis_response(
     settings: Settings,
     status: Literal["completed", "partial_fallback"] = "completed",
     agent_thinking: str | None = None,
+    language: str = "en",
 ) -> AnalysisResponse:
-    """Assemble final AnalysisResponse with full transparent decision trace."""
-    indicators, safe_signals, invoice_audit = evaluate_rules(evidence, raw_text=raw_text)
-    risk_category, heuristic_label, derivation_reason = derive_risk_category(
-        indicators, evidence
+    """Assemble final AnalysisResponse with full transparent decision trace and localization."""
+    lang = normalize_language(language)
+    raw_indicators, raw_safe_signals, invoice_audit = evaluate_rules(
+        evidence, raw_text=raw_text
     )
-    recommended_actions = build_recommended_actions(risk_category, indicators)
-    report_draft = build_report_draft(risk_category, evidence, indicators)
+    risk_category, raw_heuristic_label, derivation_reason = derive_risk_category(
+        raw_indicators, evidence
+    )
+    codes = {ind.code for ind in raw_indicators}
+    raw_recommended_actions = build_recommended_actions(risk_category, raw_indicators)
+    raw_report_draft = build_report_draft(risk_category, evidence, raw_indicators)
+
+    indicators = localize_indicators(raw_indicators, lang)
+    safe_signals = localize_safe_signals(raw_safe_signals, lang)
+    heuristic_label = get_heuristic_label(risk_category, lang, raw_heuristic_label)
+    recommended_actions = localize_recommended_actions(
+        risk_category, codes, lang, raw_recommended_actions
+    )
+    disclaimer = get_disclaimer(lang, SAFETY_DISCLAIMER)
+
+    org = evidence.claimed_organization or "Unknown / Unverified Entity"
+    urls = ", ".join(evidence.urls_found) if evidence.urls_found else "None observed"
+    upis = ", ".join(evidence.upi_ids_found) if evidence.upi_ids_found else "None observed"
+    phones = (
+        ", ".join(evidence.phone_numbers_found)
+        if evidence.phone_numbers_found
+        else "None observed"
+    )
+    indicator_lines = (
+        "\n".join(
+            f"- [{ind.severity.upper()}] {ind.title}: {ind.evidence}"
+            for ind in indicators
+        )
+        or "- Unresolved suspicious claim requiring verification"
+    )
+    report_draft = localize_report_draft(
+        raw_report_draft,
+        risk_category=risk_category,
+        org=org,
+        summary=evidence.input_summary,
+        urls=urls,
+        upis=upis,
+        phones=phones,
+        indicator_lines=indicator_lines,
+        language=lang,
+    )
 
     extracted_highlights: list[str] = []
     if evidence.claimed_organization:
@@ -194,9 +243,9 @@ def build_analysis_response(
         )
 
     step2_trace = (
-        f"2. Gemini ({settings.GEMINI_MODEL}) extracted structured evidence ({highlights_str}) with {len(evidence.evidence_spans)} verbatim span(s)."
+        f"2. Gemini ({settings.GEMINI_MODEL}) extracted structured evidence ({highlights_str}) with {len(evidence.evidence_spans)} verbatim span(s) [lang={lang}]."
         if status == "completed"
-        else f"2. Gemini ({settings.GEMINI_MODEL}) extraction unavailable; used deterministic fallback extractor ({highlights_str})."
+        else f"2. Gemini ({settings.GEMINI_MODEL}) extraction unavailable; used deterministic fallback extractor ({highlights_str}) [lang={lang}]."
     )
     decision_trace = [
         f"1. Input normalized: {input_description}.",
@@ -207,15 +256,18 @@ def build_analysis_response(
     ]
 
     summary = evidence.input_summary
-    if indicators and risk_category == "HIGH_RISK":
+    if indicators and risk_category == "HIGH_RISK" and lang == "en":
         summary = (
             f"{evidence.input_summary} Flagged {len(indicators)} risk indicator(s), "
             f"led by {indicators[0].title}."
         )
+    elif indicators and risk_category == "HIGH_RISK":
+        summary = f"{evidence.input_summary} ({indicators[0].title})"
 
     return AnalysisResponse(
         analysis_id=str(uuid.uuid4()),
         status=status,
+        language=lang,
         risk_category=risk_category,
         heuristic_level_label=heuristic_label,
         summary=summary,
@@ -229,5 +281,5 @@ def build_analysis_response(
         transcript_excerpt=evidence.transcript_excerpt,
         agent_thinking=agent_thinking,
         decision_trace=decision_trace,
-        disclaimer=SAFETY_DISCLAIMER,
+        disclaimer=disclaimer,
     )

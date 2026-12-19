@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Brain, Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { UI_COPY, type AppLanguage } from "../i18n";
 
 interface ThinkingPanelProps {
   thinking: string | null;
@@ -7,6 +8,7 @@ interface ThinkingPanelProps {
   onToggle: () => void;
   isStreaming?: boolean;
   statusMessage?: string | null;
+  language?: AppLanguage;
 }
 
 export function ThinkingPanel({
@@ -15,7 +17,9 @@ export function ThinkingPanel({
   onToggle,
   isStreaming = false,
   statusMessage = null,
+  language = "en",
 }: ThinkingPanelProps) {
+  const copy = UI_COPY[language];
   const panelRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -72,16 +76,16 @@ export function ThinkingPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-900">
-                Agent Think Mode
+                {copy.thinkHeading}
               </span>
               {isStreaming ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-ping" />
-                  Live Thinking
+                  {copy.thinkLiveBadge}
                 </span>
               ) : (
                 <span className="rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
-                  {isOpen ? "Showing" : "Click to expand"}
+                  {isOpen ? copy.thinkShow : copy.thinkExpand}
                 </span>
               )}
             </div>
@@ -98,7 +102,7 @@ export function ThinkingPanel({
         </div>
 
         <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 shrink-0">
-          <span>{isOpen ? "Hide Thinking" : "Thinking"}</span>
+          <span>{isOpen ? copy.thinkHide : copy.thinkHeading}</span>
           {isOpen ? (
             <ChevronUp className="h-4 w-4" />
           ) : (
@@ -119,12 +123,12 @@ export function ThinkingPanel({
                 {copied ? (
                   <>
                     <Check className="h-3 w-3 text-emerald-400" />
-                    <span>Copied</span>
+                    <span>{copy.copied}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3 w-3" />
-                    <span>Copy Thinking</span>
+                    <span>{copy.thinkCopy}</span>
                   </>
                 )}
               </button>

@@ -27,6 +27,12 @@ import {
   Square,
   AudioLines,
 } from "lucide-react";
+import {
+  LANGUAGE_OPTIONS,
+  UI_COPY,
+  getLanguageMeta,
+  type AppLanguage,
+} from "../i18n";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_RECORDING_SECONDS = 90;
@@ -109,6 +115,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 }
 
 interface InputPanelProps {
+  language: AppLanguage;
   activeTab: InputTab;
   onTabChange: (tab: InputTab) => void;
   textContent: string;
@@ -193,6 +200,7 @@ function formatDuration(seconds: number): string {
 }
 
 export function InputPanel({
+  language,
   activeTab,
   onTabChange,
   textContent,
@@ -219,6 +227,8 @@ export function InputPanel({
   onCancel,
   onRetry,
 }: InputPanelProps) {
+  const copy = UI_COPY[language];
+  const activeLangMeta = getLanguageMeta(language);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -230,9 +240,13 @@ export function InputPanel({
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [pasteHint, setPasteHint] = useState<string | null>(null);
 
-  // Live Speech-to-Text dictation state
-  const [speechLang, setSpeechLang] = useState<"en-IN" | "hi-IN">("en-IN");
+  // Live Speech-to-Text dictation state (auto-synced with app language, overridable per call)
+  const [speechLang, setSpeechLang] = useState<string>(activeLangMeta.bcp47);
   const [isDictating, setIsDictating] = useState(false);
+
+  useEffect(() => {
+    setSpeechLang(activeLangMeta.bcp47);
+  }, [activeLangMeta.bcp47]);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [speechError, setSpeechError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -636,7 +650,7 @@ export function InputPanel({
           }`}
         >
           <FileText className="h-4 w-4 shrink-0" />
-          <span className="truncate">Text / URL / UPI</span>
+          <span className="truncate">{copy.tabText}</span>
         </button>
 
         <button
@@ -649,7 +663,7 @@ export function InputPanel({
           }`}
         >
           <Upload className="h-4 w-4 shrink-0" />
-          <span className="truncate">Screenshot / PDF</span>
+          <span className="truncate">{copy.tabFile}</span>
           {selectedFile && (
             <span className="hidden sm:inline-block rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">
               1
@@ -667,7 +681,7 @@ export function InputPanel({
           }`}
         >
           <PhoneIncoming className="h-4 w-4 shrink-0 text-purple-600" />
-          <span className="truncate">Voice / Call Shield</span>
+          <span className="truncate">{copy.tabVoice}</span>
           {(isDictating || isRecordingAudio) && (
             <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping shrink-0" />
           )}
@@ -688,7 +702,7 @@ export function InputPanel({
                 htmlFor="triage-text"
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
               >
-                Suspicious SMS, WhatsApp message, URL, UPI collect note, or invoice text
+                {copy.textLabel}
               </label>
               <div className="flex items-center gap-2">
                 {pasteHint && (
@@ -710,12 +724,12 @@ export function InputPanel({
                     {isDictating ? (
                       <>
                         <MicOff className="h-3.5 w-3.5" />
-                        <span>Stop Mic</span>
+                        <span>{copy.stopMic}</span>
                       </>
                     ) : (
                       <>
                         <Mic className="h-3.5 w-3.5" />
-                        <span>Speak</span>
+                        <span>{copy.speak}</span>
                       </>
                     )}
                   </button>
@@ -727,7 +741,7 @@ export function InputPanel({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 transition disabled:opacity-50"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
-                  <span>Paste</span>
+                  <span>{copy.paste}</span>
                 </button>
                 {textContent && (
                   <button
@@ -737,7 +751,7 @@ export function InputPanel({
                     className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 px-2 py-1 text-xs font-medium text-slate-500 transition disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>Clear</span>
+                    <span>{copy.clear}</span>
                   </button>
                 )}
               </div>
@@ -750,7 +764,7 @@ export function InputPanel({
               value={textContent}
               onChange={(e) => onTextChange(e.target.value)}
               onKeyDown={handleTextareaKeyDown}
-              placeholder="Paste the message, link, UPI handle, or invoice text here (or click Speak to dictate what a caller said)..."
+              placeholder={copy.textPlaceholder}
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition"
             />
 
@@ -809,13 +823,7 @@ export function InputPanel({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-              <span>
-                Treated strictly as untrusted data • Press{" "}
-                <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
-                  Ctrl+Enter
-                </kbd>{" "}
-                or click Analyze Risk
-              </span>
+              <span>{copy.ctrlEnterHint}</span>
               <span className="font-mono">
                 {textContent.length.toLocaleString()} / 12,000
               </span>
@@ -894,10 +902,10 @@ export function InputPanel({
                     <Upload className="h-5 w-5 text-slate-500" />
                   </div>
                   <p className="text-sm font-semibold text-slate-800">
-                    Drag &amp; drop, paste screenshot (Ctrl+V), or click to upload
+                    {copy.fileDropTitle}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
-                    PNG, JPEG, WEBP, or PDF up to 5 MB (magic-byte verified)
+                    {copy.fileDropSubtitle}
                   </p>
                 </>
               )}
@@ -915,7 +923,7 @@ export function InputPanel({
                   htmlFor="file-context"
                   className="block text-xs font-medium text-slate-600"
                 >
-                  Optional context (where did you receive this?)
+                  {copy.fileContextLabel}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_CONTEXT_CHIPS.map((chip) => (
@@ -956,10 +964,10 @@ export function InputPanel({
                 <PhoneIncoming className="h-5 w-5 text-purple-700 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-xs sm:text-sm font-bold text-purple-950">
-                    Voice Phishing (Vishing) &amp; Live Call Shield
+                    {copy.voiceBannerTitle}
                   </p>
                   <p className="text-xs text-purple-800/90">
-                    Speak what a suspicious caller said, record speakerphone audio live, or upload a call recording (MP3/WAV/M4A/WEBM) to detect Digital Arrest, CBI/TRAI/Bank impersonation, and OTP traps.
+                    {copy.voiceBannerDesc}
                   </p>
                 </div>
               </div>
@@ -974,7 +982,7 @@ export function InputPanel({
                       : "text-purple-800 hover:bg-purple-50"
                   }`}
                 >
-                  Live Dictate
+                  {copy.voiceModeDictate}
                 </button>
                 <button
                   type="button"
@@ -985,7 +993,7 @@ export function InputPanel({
                       : "text-purple-800 hover:bg-purple-50"
                   }`}
                 >
-                  Record / Upload Audio
+                  {copy.voiceModeAudio}
                 </button>
               </div>
             </div>
@@ -1007,42 +1015,29 @@ export function InputPanel({
                       {isDictating ? (
                         <>
                           <MicOff className="h-4 w-4 animate-pulse" />
-                          <span>Stop Dictating</span>
+                          <span>{copy.stopDictating}</span>
                         </>
                       ) : (
                         <>
                           <Mic className="h-4 w-4" />
-                          <span>Start Speaking</span>
+                          <span>{copy.startSpeaking}</span>
                         </>
                       )}
                     </button>
 
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-                      <button
-                        type="button"
-                        disabled={isDictating}
-                        onClick={() => setSpeechLang("en-IN")}
-                        className={`rounded-md px-2.5 py-1 transition ${
-                          speechLang === "en-IN"
-                            ? "bg-white text-slate-900 shadow-xs"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        English (IN)
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDictating}
-                        onClick={() => setSpeechLang("hi-IN")}
-                        className={`rounded-md px-2.5 py-1 transition ${
-                          speechLang === "hi-IN"
-                            ? "bg-white text-slate-900 shadow-xs"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        हिन्दी (HI)
-                      </button>
-                    </div>
+                    <select
+                      aria-label="Speech recognition language"
+                      disabled={isDictating}
+                      value={speechLang}
+                      onChange={(e) => setSpeechLang(e.target.value)}
+                      className="rounded-lg border border-purple-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-purple-600 focus:outline-none disabled:opacity-50 cursor-pointer"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <option key={opt.bcp47} value={opt.bcp47}>
+                          {opt.nativeName} ({opt.englishName})
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {textContent && (
@@ -1053,7 +1048,7 @@ export function InputPanel({
                       className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 px-2.5 py-1 text-xs font-medium text-slate-500 transition"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>Clear Transcript</span>
+                      <span>{copy.clearTranscript}</span>
                     </button>
                   )}
                 </div>
@@ -1062,8 +1057,8 @@ export function InputPanel({
                   <div className="flex items-center gap-2 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800">
                     <span className="h-2.5 w-2.5 rounded-full bg-rose-600 animate-ping shrink-0" />
                     <span>
-                      Listening ({speechLang === "hi-IN" ? "Hindi" : "English India"})…{" "}
-                      {interimTranscript ? `"${interimTranscript}"` : "Speak clearly or hold phone on speaker."}
+                      Listening ({speechLang})…{" "}
+                      {interimTranscript ? `"${interimTranscript}"` : ""}
                     </span>
                   </div>
                 )}
@@ -1080,7 +1075,7 @@ export function InputPanel({
                   value={textContent}
                   onChange={(e) => onTextChange(e.target.value)}
                   onKeyDown={handleTextareaKeyDown}
-                  placeholder="Your spoken words appear here (you can also edit before clicking Analyze Risk). Example: 'Someone claiming to be from TRAI says my SIM will be blocked and connected me to Mumbai Police for digital arrest...'"
+                  placeholder={copy.voicePlaceholder}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-700/15 transition"
                 />
 
@@ -1088,7 +1083,7 @@ export function InputPanel({
                   <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200/90 px-3 py-2 text-[11px] animate-fade-slide-up">
                     <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-slate-600 mr-1">
                       <Radar className="h-3.5 w-3.5 text-purple-600" />
-                      Live Cues:
+                      {copy.preScan}
                     </span>
                     {preScan.urgentCues.map((cue) => (
                       <span
@@ -1108,10 +1103,10 @@ export function InputPanel({
                   <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-4 flex flex-col justify-between gap-3">
                     <div className="space-y-1">
                       <p className="text-xs font-bold uppercase tracking-wider text-purple-900">
-                        1. Record Live Call / Voice
+                        {copy.recordTitle}
                       </p>
                       <p className="text-xs text-slate-600">
-                        Record a suspicious speakerphone call or explain what happened (up to 90 sec). Gemini analyzes the audio directly.
+                        {copy.recordDesc}
                       </p>
                     </div>
 
@@ -1133,7 +1128,7 @@ export function InputPanel({
                           className="inline-flex items-center gap-2 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition"
                         >
                           <Mic className="h-3.5 w-3.5" />
-                          <span>Start Recording</span>
+                          <span>{copy.startRecording}</span>
                         </button>
                       )}
                       {isRecordingAudio && (
@@ -1177,10 +1172,10 @@ export function InputPanel({
                     />
                     <AudioLines className="h-6 w-6 text-purple-600 mb-1.5" />
                     <p className="text-xs font-bold text-slate-800">
-                      2. Or Upload Call Recording
+                      {copy.uploadAudioTitle}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      MP3, WAV, M4A, WEBM, or OGG (max 5 MB)
+                      {copy.uploadAudioSubtitle}
                     </p>
                   </div>
                 </div>
@@ -1225,7 +1220,7 @@ export function InputPanel({
                       htmlFor="audio-context"
                       className="block text-xs font-medium text-slate-600"
                     >
-                      Optional call context (who is claiming to call?)
+                      {copy.audioContextLabel}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {VISHING_CONTEXT_CHIPS.map((chip) => (
@@ -1271,7 +1266,7 @@ export function InputPanel({
                 className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
               />
               <SearchCheck className="h-4 w-4 text-indigo-600 shrink-0" />
-              <span>Google Search grounding</span>
+              <span>{copy.groundingToggle}</span>
             </label>
 
             <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700 cursor-pointer select-none">
@@ -1282,7 +1277,7 @@ export function InputPanel({
                 className="h-4 w-4 rounded border-slate-300 text-purple-700 focus:ring-purple-700"
               />
               <Volume2 className="h-4 w-4 text-purple-600 shrink-0" />
-              <span>Speak verdict aloud</span>
+              <span>{copy.autoSpeakToggle}</span>
             </label>
           </div>
 
@@ -1294,7 +1289,7 @@ export function InputPanel({
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-700 font-semibold text-sm px-3.5 py-2.5 transition"
               >
                 <StopCircle className="h-4 w-4" />
-                <span>Cancel</span>
+                <span>{copy.cancel}</span>
               </button>
             )}
             <button
@@ -1305,10 +1300,10 @@ export function InputPanel({
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Analyzing...</span>
+                  <span>{copy.analyzing}</span>
                 </>
               ) : (
-                <span>Analyze Risk</span>
+                <span>{copy.analyzeRisk}</span>
               )}
             </button>
           </div>
@@ -1329,7 +1324,7 @@ export function InputPanel({
               className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 shrink-0 transition"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Retry</span>
+              <span>{copy.retry}</span>
             </button>
           </div>
         )}

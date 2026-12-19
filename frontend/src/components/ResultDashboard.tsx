@@ -29,6 +29,7 @@ import type {
   RiskCategory,
   RuleIndicator,
 } from "../types";
+import { UI_COPY, getLanguageMeta, type AppLanguage } from "../i18n";
 import { DecisionTrace } from "./DecisionTrace";
 import { ReportDraftCard } from "./ReportDraftCard";
 
@@ -36,6 +37,7 @@ interface ResultDashboardProps {
   result: AnalysisResponse;
   analyzedText?: string | null;
   autoSpeak?: boolean;
+  language?: AppLanguage;
 }
 
 const CATEGORY_STYLES: Record<
@@ -205,12 +207,17 @@ export function ResultDashboard({
   result,
   analyzedText = null,
   autoSpeak = false,
+  language = "en",
 }: ResultDashboardProps) {
+  const copy = UI_COPY[language];
+  const langMeta = getLanguageMeta(language);
   const theme = CATEGORY_STYLES[result.risk_category];
+  const headlineText = copy.verdictHeadline[result.risk_category];
+  const actionCalloutText = copy.verdictAction[result.risk_category];
   const CategoryIcon = theme.Icon;
-  const groundingBadge =
-    GROUNDING_STATUS_LABEL[result.verification.status] ??
-    GROUNDING_STATUS_LABEL.unavailable;
+  const groundingLabel =
+    copy.groundingStatus[result.verification.status] ??
+    copy.groundingStatus.unavailable;
 
   const [severityFilter, setSeverityFilter] = useState<"all" | IndicatorSeverity>("all");
   const [highlightedIdx, setHighlightedIdx] = useState<number | null>(null);
@@ -233,17 +240,19 @@ export function ResultDashboard({
     window.speechSynthesis.cancel();
     const topReasons =
       result.indicators.length > 0
-        ? `Key warning: ${result.indicators
+        ? `${result.indicators
             .slice(0, 2)
             .map((i) => i.title)
             .join(", ")}.`
-        : "No known scam indicators were triggered.";
-    const script = `${theme.headline}. ${result.summary} ${topReasons} ${theme.actionText}`;
+        : `${copy.zeroIndicators}.`;
+    const script = `${headlineText}. ${result.summary} ${topReasons} ${actionCalloutText}`;
     const utterance = new SpeechSynthesisUtterance(script);
-    utterance.lang = "en-IN";
-    utterance.rate = 0.98;
+    utterance.lang = langMeta.bcp47;
+    utterance.rate = 0.96;
     const voices = window.speechSynthesis.getVoices();
     const preferred =
+      voices.find((v) => v.lang.toLowerCase() === langMeta.bcp47.toLowerCase()) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(language)) ??
       voices.find((v) => v.lang.toLowerCase() === "en-in") ??
       voices.find((v) => v.lang.toLowerCase().startsWith("en"));
     if (preferred) utterance.voice = preferred;
@@ -327,22 +336,25 @@ export function ResultDashboard({
     setCheckedActions((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
+  const groundingBadge =
+    GROUNDING_STATUS_LABEL[result.verification.status] ??
+    GROUNDING_STATUS_LABEL.unavailable;
+
   const buildShareText = () => {
     const reasons =
       result.indicators.length > 0
         ? result.indicators.map((i) => `• [${i.severity.toUpperCase()}] ${i.title}`).join("\n")
-        : `• 0 scam indicators triggered (${result.safe_signals.length} safety checks passed)`;
+        : `• ${copy.zeroIndicators} (${result.safe_signals.length})`;
     return [
-      `KavachPay AI Triage Alert — ${theme.headline}`,
-      `Category: ${result.risk_category} (${result.heuristic_level_label})`,
+      `KavachPay AI — ${headlineText}`,
+      `${result.risk_category} (${result.heuristic_level_label})`,
       ``,
-      `Summary: ${result.summary}`,
+      `${result.summary}`,
       ``,
-      `Key Signals:`,
       reasons,
       ``,
-      `Immediate Advice: ${theme.actionText}`,
-      `India Cybercrime Helpline: 1930 | cybercrime.gov.in`,
+      `${copy.doRightNow}: ${actionCalloutText}`,
+      `1930 | cybercrime.gov.in`,
     ].join("\n");
   };
 
@@ -420,7 +432,7 @@ export function ResultDashboard({
           <div className="flex items-center gap-2.5">
             <CategoryIcon className="h-6 w-6 shrink-0" />
             <span className="text-sm sm:text-base font-extrabold tracking-wide uppercase">
-              {theme.headline}
+              {headlineText}
             </span>
           </div>
 
@@ -434,12 +446,12 @@ export function ResultDashboard({
                 {isSpeaking ? (
                   <>
                     <VolumeX className="h-3.5 w-3.5" />
-                    <span>Stop Voice</span>
+                    <span>{copy.stopVoice}</span>
                   </>
                 ) : (
                   <>
                     <Volume2 className="h-3.5 w-3.5" />
-                    <span>Read Aloud</span>
+                    <span>{copy.readAloud}</span>
                   </>
                 )}
               </button>
@@ -452,12 +464,12 @@ export function ResultDashboard({
               {sharedCopied ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  <span>Alert Copied</span>
+                  <span>{copy.alertCopied}</span>
                 </>
               ) : (
                 <>
                   <Share2 className="h-3.5 w-3.5" />
-                  <span>Copy Family Alert</span>
+                  <span>{copy.copyFamilyAlert}</span>
                 </>
               )}
             </button>
@@ -467,7 +479,7 @@ export function ResultDashboard({
               className="inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-1 text-xs font-semibold text-white transition"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export .txt</span>
+              <span>{copy.exportTxt}</span>
             </button>
             <span className="rounded-md bg-black/25 px-2.5 py-1 text-xs font-mono font-bold tracking-wider">
               {result.risk_category}
@@ -479,9 +491,7 @@ export function ResultDashboard({
           {result.status === "partial_fallback" && (
             <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-100/90 px-3.5 py-2.5 text-xs font-medium text-amber-950">
               <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
-              <span>
-                Gemini AI extraction was temporarily unavailable, so this result is based on instant deterministic safety rules, URL parsing, and GSTIN checks. Retry shortly for full AI analysis.
-              </span>
+              <span>{copy.partialFallbackNotice}</span>
             </div>
           )}
 
@@ -493,10 +503,10 @@ export function ResultDashboard({
               <ArrowRight className="h-5 w-5 mt-0.5 shrink-0" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider opacity-80">
-                  What to do right now
+                  {copy.doRightNow}
                 </p>
                 <p className="text-sm sm:text-base font-bold leading-snug">
-                  {theme.actionText}
+                  {actionCalloutText}
                 </p>
               </div>
             </div>
@@ -508,7 +518,7 @@ export function ResultDashboard({
                   className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 px-3 py-1.5 text-xs font-bold text-white transition shadow-xs"
                 >
                   <PhoneCall className="h-3.5 w-3.5" />
-                  <span>Call 1930 Helpline</span>
+                  <span>{copy.call1930}</span>
                 </a>
                 <a
                   href="https://cybercrime.gov.in"
@@ -525,7 +535,7 @@ export function ResultDashboard({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 px-3 py-1.5 text-xs font-bold text-rose-900 transition"
                 >
-                  <span>Chakshu Report</span>
+                  <span>{copy.chakshuReport}</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
@@ -536,7 +546,7 @@ export function ResultDashboard({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                High-Severity Flags
+                {copy.highFlags}
               </p>
               <p
                 className={`text-lg font-extrabold ${
@@ -548,7 +558,7 @@ export function ResultDashboard({
             </div>
             <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Medium / Low Flags
+                {copy.medLowFlags}
               </p>
               <p
                 className={`text-lg font-extrabold ${
@@ -560,7 +570,7 @@ export function ResultDashboard({
             </div>
             <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Safe Checks Passed
+                {copy.safeChecks}
               </p>
               <p className="text-lg font-extrabold text-emerald-700">
                 {result.safe_signals.length}
@@ -568,10 +578,10 @@ export function ResultDashboard({
             </div>
             <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Web Grounding
+                {copy.webGrounding}
               </p>
               <p className="text-xs font-bold text-slate-800 mt-1 truncate">
-                {groundingBadge.text}
+                {groundingLabel}
               </p>
             </div>
           </div>
@@ -580,7 +590,7 @@ export function ResultDashboard({
           {result.indicators.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Why (click to inspect):
+                {copy.whyInspect}
               </span>
               {result.indicators.map((ind, idx) => (
                 <button
@@ -605,11 +615,11 @@ export function ResultDashboard({
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                Why:
+                {copy.whySafe}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-900">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                0 fraud indicators triggered ({result.safe_signals.length} safety checks passed)
+                {copy.zeroIndicators} ({result.safe_signals.length})
               </span>
             </div>
           )}
@@ -641,12 +651,12 @@ export function ResultDashboard({
             <div className="flex items-center gap-2">
               <AudioLines className="h-4 w-4 text-purple-700" />
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Call Audio Transcript (Extracted by Gemini)
+                {copy.transcriptHeading}
               </h3>
             </div>
             {highlightedTranscript.matchedCount > 0 && (
               <span className="text-xs text-slate-500">
-                Click highlighted phrases to jump to matched rule
+                {copy.clickToJump}
               </span>
             )}
           </div>
@@ -658,7 +668,7 @@ export function ResultDashboard({
                   key={idx}
                   type="button"
                   onClick={() => jumpToIndicator(seg.indicatorIdx!)}
-                  title={`${seg.title} — click to inspect`}
+                  title={`${seg.title} — ${copy.clickToJump}`}
                   className={`inline rounded px-1 py-0.5 mx-0.5 font-semibold transition cursor-pointer ${SEVERITY_HIGHLIGHT[seg.severity]}`}
                 >
                   {seg.text}
@@ -678,11 +688,11 @@ export function ResultDashboard({
             <div className="flex items-center gap-2">
               <Highlighter className="h-4 w-4 text-indigo-600" />
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Suspicious Phrases Highlighted in Your Message
+                {copy.highlightHeading}
               </h3>
             </div>
             <span className="text-xs text-slate-500">
-              Click any highlighted phrase to jump to its explanation
+              {copy.clickToJump}
             </span>
           </div>
 
@@ -693,7 +703,7 @@ export function ResultDashboard({
                   key={idx}
                   type="button"
                   onClick={() => jumpToIndicator(seg.indicatorIdx!)}
-                  title={`${seg.title} — click to inspect`}
+                  title={`${seg.title} — ${copy.clickToJump}`}
                   className={`inline rounded px-1 py-0.5 mx-0.5 font-semibold transition cursor-pointer ${SEVERITY_HIGHLIGHT[seg.severity]}`}
                 >
                   {seg.text}
@@ -713,17 +723,17 @@ export function ResultDashboard({
             <div className="flex items-center gap-2">
               <Filter className="h-4 w-4 text-slate-600" />
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Matched Risk Indicators ({result.indicators.length})
+                {copy.matchedIndicatorsHeading} ({result.indicators.length})
               </h3>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {(
                 [
-                  { id: "all", label: `All (${result.indicators.length})` },
-                  { id: "high", label: `High (${counts.high})` },
-                  { id: "medium", label: `Medium (${counts.medium})` },
-                  { id: "low", label: `Low (${counts.low})` },
+                  { id: "all", label: `${copy.filterAll} (${result.indicators.length})` },
+                  { id: "high", label: `${copy.filterHigh} (${counts.high})` },
+                  { id: "medium", label: `${copy.filterMedium} (${counts.medium})` },
+                  { id: "low", label: `${copy.filterLow} (${counts.low})` },
                 ] as const
               ).map((tab) => {
                 if (tab.id !== "all" && counts[tab.id] === 0) return null;
@@ -774,7 +784,7 @@ export function ResultDashboard({
                 </div>
 
                 <div className="rounded-md bg-white border border-slate-200 px-3 py-1.5 text-xs font-mono text-slate-800 break-words">
-                  Evidence: &ldquo;{ind.evidence}&rdquo;
+                  {copy.evidenceLabel} &ldquo;{ind.evidence}&rdquo;
                 </div>
 
                 <p className="text-sm text-slate-700 leading-relaxed">
@@ -790,7 +800,7 @@ export function ResultDashboard({
       {result.safe_signals.length > 0 && (
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-2.5">
           <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-            Checks Passed (Safe Signals)
+            {copy.checksPassedHeading}
           </h3>
           <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {result.safe_signals.map((signal, idx) => (
@@ -813,30 +823,30 @@ export function ResultDashboard({
             <div className="flex items-center gap-2">
               <FileWarning className="h-4 w-4 text-slate-700" />
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Deterministic Invoice &amp; GSTIN Audit
+                {copy.invoiceAuditHeading}
               </h3>
             </div>
 
             <div className="flex flex-wrap gap-2 text-xs font-semibold">
               {result.invoice_audit.gstin_valid_format === true && (
                 <span className="rounded-md bg-emerald-100 text-emerald-800 px-2.5 py-0.5">
-                  GSTIN Checksum Valid
+                  {copy.gstinValid}
                 </span>
               )}
               {result.invoice_audit.gstin_valid_format === false && (
                 <span className="rounded-md bg-rose-100 text-rose-800 px-2.5 py-0.5">
-                  GSTIN Invalid
+                  {copy.gstinInvalid}
                 </span>
               )}
               {result.invoice_audit.gstin_valid_format === null && (
                 <span className="rounded-md bg-slate-100 text-slate-700 px-2.5 py-0.5">
-                  No GSTIN Provided
+                  {copy.noGstin}
                 </span>
               )}
               <span className="rounded-md bg-slate-100 text-slate-700 px-2.5 py-0.5">
                 {result.invoice_audit.math_checked
-                  ? "Arithmetic Audited"
-                  : "Insufficient Totals for Math Check"}
+                  ? copy.mathChecked
+                  : copy.mathSkipped}
               </span>
             </div>
           </div>
@@ -854,7 +864,7 @@ export function ResultDashboard({
             </ul>
           ) : (
             <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2">
-              No GSTIN checksum, slab, or arithmetic discrepancies detected.
+              {copy.noInvoiceErrors}
             </p>
           )}
         </section>
@@ -867,13 +877,13 @@ export function ResultDashboard({
             <div className="flex items-center gap-2">
               <Globe className="h-4 w-4 text-slate-700" />
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                Google Search Grounding Verification
+                {copy.groundingHeading}
               </h3>
             </div>
             <span
               className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${groundingBadge.classes}`}
             >
-              {groundingBadge.text}
+              {groundingLabel}
             </span>
           </div>
 
@@ -907,7 +917,7 @@ export function ResultDashboard({
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Interactive Safety Checklist
+              {copy.checklistHeading}
             </h3>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -917,7 +927,7 @@ export function ResultDashboard({
                   : "bg-slate-100 text-slate-700"
               }`}
             >
-              {completedActionCount}/{result.recommended_actions.length} done
+              {completedActionCount}/{result.recommended_actions.length} {copy.doneLabel}
             </span>
           </div>
 
@@ -953,7 +963,7 @@ export function ResultDashboard({
           <div className="flex items-center gap-2">
             <HelpCircle className="h-4 w-4 text-slate-600" />
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Uncertainties &amp; Limits
+              {copy.uncertaintiesHeading}
             </h3>
           </div>
           {result.uncertainties.length > 0 ? (
@@ -964,17 +974,19 @@ export function ResultDashboard({
             </ul>
           ) : (
             <p className="text-sm text-slate-500">
-              No major extraction ambiguities noted, though sender identity outside official channels remains unverified.
+              {copy.noUncertainties}
             </p>
           )}
         </section>
       </div>
 
       {/* 1930 Report Draft */}
-      {result.report_draft && <ReportDraftCard draft={result.report_draft} />}
+      {result.report_draft && (
+        <ReportDraftCard draft={result.report_draft} language={language} />
+      )}
 
       {/* Collapsible Decision Trace */}
-      <DecisionTrace steps={result.decision_trace} />
+      <DecisionTrace steps={result.decision_trace} language={language} />
     </div>
   );
 }

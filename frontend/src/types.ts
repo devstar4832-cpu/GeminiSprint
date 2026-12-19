@@ -43,6 +43,7 @@ export interface IncidentReportDraft {
 export interface AnalysisResponse {
   analysis_id: string;
   status: "completed" | "partial_fallback";
+  language?: string;
   risk_category: RiskCategory;
   heuristic_level_label: string;
   summary: string;

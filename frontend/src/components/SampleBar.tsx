@@ -8,9 +8,11 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { SAMPLE_SCENARIOS } from "../data/samples";
+import { UI_COPY, type AppLanguage } from "../i18n";
 import type { SampleScenario } from "../types";
 
 interface SampleBarProps {
+  language: AppLanguage;
   onSelectSample: (sample: SampleScenario) => void;
   disabled: boolean;
   activeSampleId?: string | null;
@@ -64,10 +66,12 @@ const SCENARIO_META: Record<
 };
 
 export function SampleBar({
+  language,
   onSelectSample,
   disabled,
   activeSampleId = null,
 }: SampleBarProps) {
+  const copy = UI_COPY[language];
   return (
     <section
       aria-label="Sample fraud triage scenarios"
@@ -77,16 +81,19 @@ export function SampleBar({
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-indigo-600" />
           <h2 className="text-sm font-semibold text-slate-900">
-            1-Click Indian Scam, Vishing &amp; Safe Control Scenarios
+            {copy.sampleHeading}
           </h2>
         </div>
         <span className="text-xs text-slate-500 hidden sm:inline">
-          Click any card to load — then press Analyze Risk
+          {copy.sampleHint}
         </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {SAMPLE_SCENARIOS.map((sample) => {
+          const localized = copy.sampleLabels[sample.id];
+          const displayLabel = localized?.label ?? sample.label;
+          const displayBadge = localized?.badge ?? sample.badge;
           const meta = SCENARIO_META[sample.id] ?? {
             badgeClasses: "bg-slate-100 text-slate-700 border-slate-200",
             hoverBorder: "hover:border-slate-300 hover:bg-slate-100",
@@ -114,14 +121,14 @@ export function SampleBar({
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClasses}`}
                 >
                   <Icon className={`h-3 w-3 shrink-0 ${meta.iconClasses}`} />
-                  {sample.badge}
+                  {displayBadge}
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
               </div>
 
               <div className="space-y-1">
                 <p className="text-xs font-bold text-slate-900 leading-snug">
-                  {sample.label}
+                  {displayLabel}
                 </p>
                 <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
                   {sample.content}

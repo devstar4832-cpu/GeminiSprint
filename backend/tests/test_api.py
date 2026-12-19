@@ -25,11 +25,13 @@ class FakeGeminiService:
         self._thinking = thinking
 
     async def extract_from_text_with_thinking(
-        self, normalized_text: str
+        self, normalized_text: str, language: str = "en"
     ) -> tuple[ExtractedEvidence, str | None]:
         return self._evidence, self._thinking
 
-    async def extract_from_text(self, normalized_text: str) -> ExtractedEvidence:
+    async def extract_from_text(
+        self, normalized_text: str, language: str = "en"
+    ) -> ExtractedEvidence:
         return self._evidence
 
     async def extract_from_file_with_thinking(
@@ -37,6 +39,7 @@ class FakeGeminiService:
         file_bytes: bytes,
         mime_type: str,
         optional_context: str = "",
+        language: str = "en",
     ) -> tuple[ExtractedEvidence, str | None]:
         return self._evidence, self._thinking
 
@@ -45,10 +48,11 @@ class FakeGeminiService:
         file_bytes: bytes,
         mime_type: str,
         optional_context: str = "",
+        language: str = "en",
     ) -> ExtractedEvidence:
         return self._evidence
 
-    async def stream_from_text(self, normalized_text: str):
+    async def stream_from_text(self, normalized_text: str, language: str = "en"):
         if self._thinking:
             for part in self._thinking.split(" | "):
                 yield ("thinking", part)
@@ -59,6 +63,7 @@ class FakeGeminiService:
         file_bytes: bytes,
         mime_type: str,
         optional_context: str = "",
+        language: str = "en",
     ):
         if self._thinking:
             yield ("thinking", self._thinking)
@@ -68,13 +73,15 @@ class FakeGeminiService:
 class FailingGeminiService:
     """Stub simulating upstream Gemini 502 error."""
 
-    async def extract_from_text_with_thinking(self, normalized_text: str):
+    async def extract_from_text_with_thinking(
+        self, normalized_text: str, language: str = "en"
+    ):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gemini API rate limit or quota exceeded (HTTP 429).",
         )
 
-    async def stream_from_text(self, normalized_text: str):
+    async def stream_from_text(self, normalized_text: str, language: str = "en"):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gemini API rate limit or quota exceeded (HTTP 429).",
@@ -392,3 +399,57 @@ async def test_grounding_phone_only_not_falsely_corroborated_and_cached() -> Non
     assert res1.status == "not_independently_confirmed"
     assert res2.status == "not_independently_confirmed"
     assert mock_search.call_count == 1  # second call served from TTL cache
+
+
+def test_multilingual_text_and_file_localization(client: TestClient) -> None:
+    fake_evidence = ExtractedEvidence(
+        input_summary="कॉलर ने डिजिटल अरेस्ट की धमकी दी।",
+        claimed_organization="Mumbai Police",
+        vishing_coercion_detected=True,
+        evidence_spans=["डिजिटल अरेस्ट"],
+    )
+    app.dependency_overrides[get_gemini_service] = lambda: FakeGeminiService(fake_evidence)
+
+    with patch(
+        "app.main.verify_with_grounding",
+        new=AsyncMock(return_value=VerificationResult(performed=False, status="not_requested")),
+    ):
+        hi_resp = client.post(
+            "/api/v1/analyze/text",
+            json={
+                "content": "आप डिजिटल अरेस्ट में हैं, फोन मत काटना",
+                "verification_requested": False,
+                "language": "hi",
+            },
+        )
+        fallback_lang_resp = client.post(
+            "/api/v1/analyze/text",
+            json={
+                "content": "Enter your UPI PIN to receive Rs 100",
+                "verification_requested": False,
+                "language": "xx-INVALID",
+            },
+        )
+        valid_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00"
+        ta_file_resp = client.post(
+            "/api/v1/analyze/file",
+            files={"file": ("call.wav", valid_wav, "audio/wav")},
+            data={"verification_requested": "false", "language": "ta"},
+        )
+
+    assert hi_resp.status_code == 200
+    hi_body = hi_resp.json()
+    assert hi_body["language"] == "hi"
+    assert hi_body["heuristic_level_label"] == "उच्च जोखिम संकेत मिले"
+    assert any("वॉयस फ़िशिंग" in ind["title"] for ind in hi_body["indicators"])
+    assert any("डिजिटल अरेस्ट" in ind["evidence"] for ind in hi_body["indicators"])
+    assert "1930" in " ".join(hi_body["recommended_actions"])
+
+    assert fallback_lang_resp.status_code == 200
+    assert fallback_lang_resp.json()["language"] == "en"
+
+    assert ta_file_resp.status_code == 200
+    ta_body = ta_file_resp.json()
+    assert ta_body["language"] == "ta"
+    assert "அதிக ஆபத்து" in ta_body["heuristic_level_label"]
+    assert any("டிஜிட்டல் அரெஸ்ட்" in ind["explanation"] for ind in ta_body["indicators"])

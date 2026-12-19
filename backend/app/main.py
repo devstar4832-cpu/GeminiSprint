@@ -17,6 +17,11 @@ from app.config import Settings, get_settings
 from app.decision_builder import build_analysis_response
 from app.gemini_client import GeminiExtractionService
 from app.grounding import verify_with_grounding
+from app.i18n import (
+    get_fallback_summary,
+    get_fallback_uncertainty,
+    normalize_language,
+)
 from app.logging_config import logger
 from app.normalizer import normalize_text
 from app.rules_engine import build_fallback_evidence
@@ -100,8 +105,17 @@ def _build_text_fallback_response(
     normalized_text: str,
     settings: Settings,
     reason: str,
+    language: str = "en",
 ) -> AnalysisResponse:
+    lang = normalize_language(language)
     evidence = build_fallback_evidence(normalized_text)
+    if lang != "en":
+        evidence.input_summary = get_fallback_summary(lang, evidence.input_summary)
+        evidence.uncertainties = [
+            get_fallback_uncertainty(lang, evidence.uncertainties[0])
+            if evidence.uncertainties
+            else get_fallback_uncertainty(lang, reason)
+        ]
     evidence.uncertainties.append(reason)
     verification = VerificationResult(
         performed=False,
@@ -116,6 +130,7 @@ def _build_text_fallback_response(
         verification=verification,
         settings=settings,
         status="partial_fallback",
+        language=lang,
     )
 
 
@@ -128,14 +143,15 @@ async def analyze_text(
 ) -> AnalysisResponse:
     """Analyze pasted SMS, WhatsApp text, URL, UPI ID, or invoice text."""
     _check_rate_limit(request, settings)
+    lang = normalize_language(payload.language)
     normalized_text = validate_text_input(payload.content, settings.MAX_TEXT_CHARS)
     logger.info(
-        f"Analyzing text payload (length={len(normalized_text)}, verification={payload.verification_requested})"
+        f"Analyzing text payload (length={len(normalized_text)}, lang={lang}, verification={payload.verification_requested})"
     )
 
     try:
         evidence, agent_thinking = await gemini_service.extract_from_text_with_thinking(
-            normalized_text
+            normalized_text, language=lang
         )
     except HTTPException as exc:
         if exc.status_code in (status.HTTP_502_BAD_GATEWAY, status.HTTP_504_GATEWAY_TIMEOUT):
@@ -144,6 +160,7 @@ async def analyze_text(
                 normalized_text=normalized_text,
                 settings=settings,
                 reason=str(exc.detail),
+                language=lang,
             )
         raise
 
@@ -159,6 +176,7 @@ async def analyze_text(
         verification=verification,
         settings=settings,
         agent_thinking=agent_thinking,
+        language=lang,
     )
 
 
@@ -168,11 +186,13 @@ async def analyze_file(
     file: UploadFile = File(...),
     verification_requested: bool = Form(False),
     context: str = Form(""),
+    language: str = Form("en"),
     settings: Settings = Depends(get_settings),
     gemini_service: GeminiExtractionService = Depends(get_gemini_service),
 ) -> AnalysisResponse:
-    """Analyze uploaded screenshot (PNG/JPEG/WEBP) or PDF invoice."""
+    """Analyze uploaded screenshot (PNG/JPEG/WEBP), PDF invoice, or audio call recording."""
     _check_rate_limit(request, settings)
+    lang = normalize_language(language)
     file_bytes, detected_mime, filename = await validate_uploaded_file(
         file, settings.MAX_UPLOAD_BYTES
     )
@@ -184,13 +204,14 @@ async def analyze_file(
         )
 
     logger.info(
-        f"Analyzing uploaded file (mime={detected_mime}, bytes={len(file_bytes)}, verification={verification_requested})"
+        f"Analyzing uploaded file (mime={detected_mime}, bytes={len(file_bytes)}, lang={lang}, verification={verification_requested})"
     )
 
     evidence, agent_thinking = await gemini_service.extract_from_file_with_thinking(
         file_bytes=file_bytes,
         mime_type=detected_mime,
         optional_context=normalized_context,
+        language=lang,
     )
     verification = await verify_with_grounding(
         verification_requested=verification_requested,
@@ -213,6 +234,7 @@ async def analyze_file(
         verification=verification,
         settings=settings,
         agent_thinking=agent_thinking,
+        language=lang,
     )
 
 
@@ -229,6 +251,7 @@ async def _stream_triage_events(
     verification_requested: bool,
     settings: Settings,
     fallback_text: str | None = None,
+    language: str = "en",
 ) -> AsyncIterator[str]:
     yield _format_sse(
         "status",
@@ -280,6 +303,7 @@ async def _stream_triage_events(
             settings=settings,
             status=response_status,
             agent_thinking=agent_thinking,
+            language=language,
         )
         yield _format_sse("result", response.model_dump())
     except HTTPException as exc:
@@ -292,6 +316,7 @@ async def _stream_triage_events(
                 normalized_text=fallback_text,
                 settings=settings,
                 reason=str(exc.detail),
+                language=language,
             )
             yield _format_sse("result", fallback_response.model_dump())
             return
@@ -313,6 +338,7 @@ async def analyze_text_stream(
 ) -> StreamingResponse:
     """Stream live Gemini thinking chunks followed by final AnalysisResponse via SSE."""
     _check_rate_limit(request, settings)
+    lang = normalize_language(payload.language)
     normalized_text = validate_text_input(payload.content, settings.MAX_TEXT_CHARS)
     if not settings.GEMINI_API_KEY.strip():
         raise HTTPException(
@@ -321,17 +347,18 @@ async def analyze_text_stream(
         )
 
     logger.info(
-        f"Streaming text analysis (length={len(normalized_text)}, verification={payload.verification_requested})"
+        f"Streaming text analysis (length={len(normalized_text)}, lang={lang}, verification={payload.verification_requested})"
     )
     return StreamingResponse(
         _stream_triage_events(
             request=request,
-            stream_iter=gemini_service.stream_from_text(normalized_text),
+            stream_iter=gemini_service.stream_from_text(normalized_text, language=lang),
             input_description=f"Text input ({len(normalized_text)} chars)",
             raw_text_builder=normalized_text,
             verification_requested=payload.verification_requested,
             settings=settings,
             fallback_text=normalized_text,
+            language=lang,
         ),
         media_type="text/event-stream",
         headers={
@@ -347,11 +374,13 @@ async def analyze_file_stream(
     file: UploadFile = File(...),
     verification_requested: bool = Form(False),
     context: str = Form(""),
+    language: str = Form("en"),
     settings: Settings = Depends(get_settings),
     gemini_service: GeminiExtractionService = Depends(get_gemini_service),
 ) -> StreamingResponse:
-    """Stream live Gemini thinking chunks followed by final AnalysisResponse for file uploads."""
+    """Stream live Gemini thinking chunks followed by final AnalysisResponse for file/audio uploads."""
     _check_rate_limit(request, settings)
+    lang = normalize_language(language)
     file_bytes, detected_mime, filename = await validate_uploaded_file(
         file, settings.MAX_UPLOAD_BYTES
     )
@@ -368,7 +397,7 @@ async def analyze_file_stream(
         )
 
     logger.info(
-        f"Streaming file analysis (mime={detected_mime}, bytes={len(file_bytes)}, verification={verification_requested})"
+        f"Streaming file analysis (mime={detected_mime}, bytes={len(file_bytes)}, lang={lang}, verification={verification_requested})"
     )
     return StreamingResponse(
         _stream_triage_events(
@@ -377,6 +406,7 @@ async def analyze_file_stream(
                 file_bytes=file_bytes,
                 mime_type=detected_mime,
                 optional_context=normalized_context,
+                language=lang,
             ),
             input_description=f"Uploaded file '{filename}' ({detected_mime}, {len(file_bytes)} bytes)",
             raw_text_builder=lambda ev: "\n".join(
@@ -390,6 +420,7 @@ async def analyze_file_stream(
             ),
             verification_requested=verification_requested,
             settings=settings,
+            language=lang,
         ),
         media_type="text/event-stream",
         headers={

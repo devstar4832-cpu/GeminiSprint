@@ -16,6 +16,7 @@ frontend/tsconfig.tsbuildinfo
 .git
 .gitignore
 backend/tests
+docs
 README.md
 
 # Secrets & local env files

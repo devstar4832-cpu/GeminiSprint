@@ -120,6 +120,8 @@ _PIN_TO_RECEIVE_REGEX = re.compile(
     r"|(?:upi\s*)?pin\s+dalo\s+(?:paise|paisa|amount|refund)\s+(?:mil|aa|credit)"
     r"|pais[ae]\s+(?:lene|receive|paane)\s+ke\s+liye\s+(?:upi\s*)?pin"
     r"|qr\s*(?:code)?\s*scan\s*karo\s+(?:pais[ae]|amount|refund)\s+(?:ke\s+liye|mil)"
+    r"|(?:पैसे|रुपये|रिफंड)\s+(?:लेने|पाने|मिलने|मिळवण्यासाठी).{0,25}(?:यूपीआई\s*पिन|UPI\s*PIN|पिन|QR)"
+    r"|(?:यूपीआई\s*पिन|पिन)\s+(?:डालो|डालें|टाका).{0,20}(?:पैसे|रिफंड|मिल)"
     r")"
 )
 
@@ -136,6 +138,7 @@ _CREDENTIAL_REQUEST_REGEX = re.compile(
     r"(?:enter|share|send|provide|submit|tell|type|confirm|verify)\s+(?:your\s+|the\s+)?(?:otp|cvv|atm\s*pin|mpin|upi\s*pin|net\s*banking\s*password|password)"
     r"|(?:otp|cvv|atm\s*pin|mpin|netbanking\s*password)\s+(?:is\s+required|to\s+complete|for\s+verification)"
     r"|(?:otp|cvv|upi\s*pin|mpin|password)\s+(?:batao|bhejo|do|dalo|share\s*karo)"
+    r"|(?:ओटीपी|OTP|सीवीवी|पिन|पासवर्ड)\s+(?:बताओ|बताएं|भेजो|भेजें|साझा\s*करें|सांगा|द्या|टाका)"
     r")"
 )
 
@@ -154,6 +157,10 @@ _VISHING_COERCION_REGEX = re.compile(
     r"|(?:cbi|ed|ncb|mumbai\s+police|cyber\s+police|narcotics|customs)\s+(?:officer|department|headquarters|warrant|investigation|arrest|video\s*call)"
     r"|aadhaar\s+(?:number\s+)?(?:is\s+)?(?:linked|used|involved)\s+(?:in|with)\s+(?:money\s+laundering|drugs|narcotics|illegal\s+parcel|fraud)"
     r"|read\s+(?:out\s+)?(?:the\s+)?(?:otp|6[\s-]*digit\s+(?:code|otp))"
+    r"|डिजिटल\s*अरेस्ट"
+    r"|(?:फोन|कॉल)\s+मत\s+काट(?:ना|ो|ें)|किसी\s+को\s+मत\s+बता(?:ना|ओ|एं)"
+    r"|(?:कॉल|फोन)\s+कट\s+करू\s+नका|कोणालाही\s+सांगू\s+नका"
+    r"|(?:सेफ|सुरक्षित|वेरिफिकेशन|आरबीआई|RBI)\s*(?:अकाउंट|खाते|खात्यात).{0,20}(?:पैसे|राशि|रक्कम|ट्रांसफर|भेज|पाठव)"
     r")"
 )
 
@@ -171,6 +178,7 @@ _URGENCY_REGEX = re.compile(
     r"|part[\s-]*time\s+job|telegram\s+task|prepaid\s+task"
     r"|expires?\s+in\s+\d+\s+(?:hour|hours|min|minutes)"
     r"|urgent\s*:|immediately\s+or\s+"
+    r"|खाता\s+(?:बंद|ब्लॉक|फ्रीज़)|खाते\s+बंद|सिम\s+ब्लॉक|केवाईसी\s+(?:समाप्त|अधूरी|अपडेट)|बिजली\s+काट"
     r")"
 )
 

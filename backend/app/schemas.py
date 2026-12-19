@@ -47,6 +47,7 @@ class TextAnalysisRequest(BaseModel):
 
     content: str
     verification_requested: bool = False
+    language: str = "en"
 
 
 class RuleIndicator(BaseModel):
@@ -101,6 +102,7 @@ class AnalysisResponse(BaseModel):
 
     analysis_id: str
     status: Literal["completed", "partial_fallback"]
+    language: str = "en"
     risk_category: Literal["HIGH_RISK", "VERIFY_INDEPENDENTLY", "SAFE_LOOKING"]
     heuristic_level_label: str
     summary: str

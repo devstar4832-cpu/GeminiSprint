@@ -25,15 +25,11 @@ import { ResultDashboard } from "./components/ResultDashboard";
 import { SampleBar } from "./components/SampleBar";
 import { ThinkingPanel } from "./components/ThinkingPanel";
 import { SAMPLE_SCENARIOS } from "./data/samples";
+import { UI_COPY, LANGUAGE_OPTIONS, type AppLanguage } from "./i18n";
 import type { AnalysisResponse, RiskCategory, SampleScenario } from "./types";
 
-const PROGRESS_STAGES = [
-  { id: "reading", label: "Reading Input" },
-  { id: "extracting", label: "AI Extraction" },
-  { id: "rules_and_grounding", label: "Rules & Verification" },
-];
-
 const HISTORY_STORAGE_KEY = "kavachpay_session_history_v1";
+const LANGUAGE_STORAGE_KEY = "kavachpay_language_v1";
 const MAX_HISTORY_ITEMS = 6;
 
 interface ScanHistoryEntry {
@@ -43,6 +39,18 @@ interface ScanHistoryEntry {
   timestamp: string;
   analyzedText: string | null;
   result: AnalysisResponse;
+}
+
+function loadSavedLanguage(): AppLanguage {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved && LANGUAGE_OPTIONS.some((l) => l.code === saved)) {
+      return saved as AppLanguage;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return "en";
 }
 
 function loadSessionHistory(): ScanHistoryEntry[] {
@@ -86,7 +94,12 @@ const HISTORY_PILL_STYLE: Record<
   },
 };
 
+const STAGE_IDS = ["reading", "extracting", "rules_and_grounding"] as const;
+
 export function App() {
+  const [language, setLanguage] = useState<AppLanguage>(() => loadSavedLanguage());
+  const copy = UI_COPY[language];
+
   const [activeTab, setActiveTab] = useState<InputTab>("text");
   const [textContent, setTextContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -113,6 +126,15 @@ export function App() {
 
   const abortRef = useRef<AbortController | null>(null);
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try {
+      localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [language]);
 
   useEffect(() => {
     if (!loading) return undefined;
@@ -186,25 +208,30 @@ export function App() {
   ) => {
     const controller = beginRequest();
     setAnalyzedText(content);
-    setStreamStatus("Connecting to Gemini stream...");
+    setStreamStatus(copy.analyzing);
     try {
       let data: AnalysisResponse;
       try {
-        data = await analyzeTextStream(content, verify, {
-          signal: controller.signal,
-          onStatus: (stage, msg) => {
-            setStreamStage(stage);
-            setStreamStatus(msg);
+        data = await analyzeTextStream(
+          content,
+          verify,
+          {
+            signal: controller.signal,
+            onStatus: (stage, msg) => {
+              setStreamStage(stage);
+              setStreamStatus(msg);
+            },
+            onThinkingDelta: (delta) => setLiveThinking((prev) => prev + delta),
           },
-          onThinkingDelta: (delta) => setLiveThinking((prev) => prev + delta),
-        });
+          language
+        );
       } catch (streamErr) {
         if (controller.signal.aborted || streamErr instanceof HttpApiError) {
           throw streamErr;
         }
         setStreamStage("extracting");
         setStreamStatus("Retrying via standard response...");
-        data = await analyzeText(content, verify, controller.signal);
+        data = await analyzeText(content, verify, controller.signal, language);
       }
       if (!controller.signal.aborted) {
         setResult(data);
@@ -253,7 +280,8 @@ export function App() {
               setStreamStatus(msg);
             },
             onThinkingDelta: (delta) => setLiveThinking((prev) => prev + delta),
-          }
+          },
+          language
         );
       } catch (streamErr) {
         if (controller.signal.aborted || streamErr instanceof HttpApiError) {
@@ -265,7 +293,8 @@ export function App() {
           targetFile,
           verificationRequested,
           targetContext,
-          controller.signal
+          controller.signal,
+          language
         );
       }
       if (!controller.signal.aborted) {
@@ -291,11 +320,7 @@ export function App() {
 
   const runFileAnalysis = async () => {
     if (!selectedFile) return;
-    await runMediaAnalysis(
-      selectedFile,
-      fileContext,
-      "Uploading artifact & streaming Gemini thoughts..."
-    );
+    await runMediaAnalysis(selectedFile, fileContext, copy.analyzing);
   };
 
   const runAudioAnalysis = async () => {
@@ -303,7 +328,7 @@ export function App() {
     await runMediaAnalysis(
       audioFile,
       audioContext || "Voice call recording / voicemail for vishing check",
-      "Transcribing call audio & checking voice-phishing signals..."
+      copy.analyzing
     );
   };
 
@@ -360,26 +385,28 @@ export function App() {
 
   const activeStageIdx = Math.max(
     0,
-    PROGRESS_STAGES.findIndex((s) => s.id === streamStage)
+    STAGE_IDS.findIndex((id) => id === streamStage)
   );
   const progressPercent = Math.round(
-    ((activeStageIdx + 0.65) / PROGRESS_STAGES.length) * 100
+    ((activeStageIdx + 0.65) / STAGE_IDS.length) * 100
   );
   const showThinkingPanel = loading || Boolean(result) || Boolean(liveThinking);
   const thinkingText = result?.agent_thinking ?? (liveThinking || null);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <HeaderBanner />
+      <HeaderBanner language={language} onLanguageChange={setLanguage} />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         <SampleBar
+          language={language}
           onSelectSample={handleSelectSample}
           disabled={loading}
           activeSampleId={activeSampleId}
         />
 
         <InputPanel
+          language={language}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           textContent={textContent}
@@ -407,7 +434,9 @@ export function App() {
             void runTextAnalysis(
               textContent,
               verificationRequested,
-              matchedSample?.label
+              matchedSample
+                ? copy.sampleLabels[matchedSample.id]?.label ?? matchedSample.label
+                : undefined
             );
           }}
           onSubmitFile={() => void runFileAnalysis()}
@@ -425,7 +454,7 @@ export function App() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
                 <History className="h-3.5 w-3.5 text-slate-500" />
-                Recent Scans:
+                {copy.recentScans}
               </span>
               {history.map((entry) => {
                 const style = HISTORY_PILL_STYLE[entry.riskCategory];
@@ -455,7 +484,7 @@ export function App() {
               className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-rose-600 transition"
             >
               <Trash2 className="h-3 w-3" />
-              <span>Clear</span>
+              <span>{copy.clear}</span>
             </button>
           </section>
         )}
@@ -468,12 +497,12 @@ export function App() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <ol className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs font-semibold">
-                {PROGRESS_STAGES.map((stage, idx) => {
+                {STAGE_IDS.map((stageId, idx) => {
                   const isDone = idx < activeStageIdx;
                   const isCurrent = idx === activeStageIdx;
                   return (
                     <li
-                      key={stage.id}
+                      key={stageId}
                       className={`inline-flex items-center gap-1.5 ${
                         isDone
                           ? "text-emerald-700"
@@ -493,7 +522,7 @@ export function App() {
                       >
                         {idx + 1}
                       </span>
-                      <span>{stage.label}</span>
+                      <span>{copy.stages[idx]}</span>
                     </li>
                   );
                 })}
@@ -506,7 +535,7 @@ export function App() {
                   className="inline-flex items-center gap-1 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 transition"
                 >
                   <Brain className="h-3 w-3" />
-                  <span>{thinkingOpen ? "Hide Thinking" : "Watch Live Thinking"}</span>
+                  <span>{thinkingOpen ? copy.hideThinking : copy.watchLiveThinking}</span>
                 </button>
                 <span className="inline-flex items-center gap-1 text-xs font-mono text-slate-500">
                   <Clock className="h-3.5 w-3.5" />
@@ -535,6 +564,7 @@ export function App() {
               result={result}
               analyzedText={analyzedText}
               autoSpeak={autoSpeak}
+              language={language}
             />
           )}
 
@@ -545,6 +575,7 @@ export function App() {
               onToggle={() => setThinkingOpen((prev) => !prev)}
               isStreaming={loading}
               statusMessage={streamStatus}
+              language={language}
             />
           )}
         </div>

@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Copy, Check, PhoneCall, ExternalLink } from "lucide-react";
+import { UI_COPY, type AppLanguage } from "../i18n";
 import type { IncidentReportDraft } from "../types";
 
 interface ReportDraftCardProps {
   draft: IncidentReportDraft;
+  language?: AppLanguage;
 }
 
-export function ReportDraftCard({ draft }: ReportDraftCardProps) {
+export function ReportDraftCard({ draft, language = "en" }: ReportDraftCardProps) {
+  const copy = UI_COPY[language];
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
 
@@ -30,10 +33,10 @@ export function ReportDraftCard({ draft }: ReportDraftCardProps) {
           <PhoneCall className="h-4 w-4 text-rose-400 shrink-0" />
           <div>
             <h3 className="text-sm font-semibold">
-              Incident Reporting Draft ({draft.helpline})
+              {copy.reportHeading} ({draft.helpline})
             </h3>
             <p className="text-xs text-slate-300">
-              Use this structured summary for National Cybercrime Helpline 1930 or bank dispute
+              {copy.reportSub}
             </p>
           </div>
         </div>
@@ -44,7 +47,7 @@ export function ReportDraftCard({ draft }: ReportDraftCardProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition"
           >
             <PhoneCall className="h-3.5 w-3.5" />
-            <span>Call 1930</span>
+            <span>{copy.call1930}</span>
           </a>
           <button
             type="button"
@@ -54,12 +57,12 @@ export function ReportDraftCard({ draft }: ReportDraftCardProps) {
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Copied</span>
+                <span>{copy.copied}</span>
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                <span>Copy Draft</span>
+                <span>{copy.copyDraft}</span>
               </>
             )}
           </button>
