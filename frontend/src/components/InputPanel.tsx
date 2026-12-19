@@ -501,6 +501,11 @@ export function InputPanel({
                 maxLength={500}
                 value={fileContext}
                 onChange={(e) => onFileContextChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                  }
+                }}
                 placeholder="e.g., Received on WhatsApp claiming electricity disconnection notice"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10 transition"
               />

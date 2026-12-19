@@ -73,7 +73,7 @@ export function SampleBar({
           </h2>
         </div>
         <span className="text-xs text-slate-500 hidden sm:inline">
-          Click any card to test live triage
+          Click any card to load — then press Analyze Risk
         </span>
       </div>
 

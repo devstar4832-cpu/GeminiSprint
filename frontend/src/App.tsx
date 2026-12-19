@@ -20,6 +20,7 @@ import { InputPanel, type InputTab } from "./components/InputPanel";
 import { ResultDashboard } from "./components/ResultDashboard";
 import { SampleBar } from "./components/SampleBar";
 import { ThinkingPanel } from "./components/ThinkingPanel";
+import { SAMPLE_SCENARIOS } from "./data/samples";
 import type { AnalysisResponse, RiskCategory, SampleScenario } from "./types";
 
 const PROGRESS_STAGES = [
@@ -283,7 +284,7 @@ export function App() {
     setActiveTab("text");
     setTextContent(sample.content);
     setVerificationRequested(sample.verificationRecommended);
-    void runTextAnalysis(sample.content, sample.verificationRecommended, sample.label);
+    setError(null);
   };
 
   const handleTextChange = (value: string) => {
@@ -352,9 +353,16 @@ export function App() {
           onVerificationChange={setVerificationRequested}
           loading={loading}
           error={error}
-          onSubmitText={() =>
-            void runTextAnalysis(textContent, verificationRequested)
-          }
+          onSubmitText={() => {
+            const matchedSample = SAMPLE_SCENARIOS.find(
+              (s) => s.id === activeSampleId
+            );
+            void runTextAnalysis(
+              textContent,
+              verificationRequested,
+              matchedSample?.label
+            );
+          }}
           onSubmitFile={() => void runFileAnalysis()}
           onCancel={handleCancel}
           onRetry={handleRetry}
