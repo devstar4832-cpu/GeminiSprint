@@ -53,6 +53,7 @@ export interface AnalysisResponse {
   uncertainties: string[];
   recommended_actions: string[];
   report_draft: IncidentReportDraft | null;
+  transcript_excerpt?: string | null;
   agent_thinking: string | null;
   decision_trace: string[];
   disclaimer: string;

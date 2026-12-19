@@ -105,6 +105,7 @@ def test_health_endpoint_and_security_headers(client: TestClient) -> None:
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["x-frame-options"] == "DENY"
     assert resp.headers["referrer-policy"] == "no-referrer"
+    assert "microphone=(self)" in resp.headers["permissions-policy"]
 
 
 def test_missing_api_key_returns_503() -> None:
@@ -236,6 +237,50 @@ def test_analyze_file_valid_png_octet_stream_and_rejections(client: TestClient) 
         files={"file": ("huge.png", oversized_bytes, "image/png")},
     )
     assert big_resp.status_code == 413
+
+
+def test_analyze_audio_call_recording_vishing_and_spoof_rejection(client: TestClient) -> None:
+    fake_evidence = ExtractedEvidence(
+        input_summary="Caller impersonating Mumbai Police threatening digital arrest.",
+        claimed_organization="Mumbai Police / TRAI",
+        vishing_coercion_detected=True,
+        transcript_excerpt="This is Mumbai Police cyber cell. You are under digital arrest. Do not disconnect the call and transfer funds to RBI verification account.",
+        evidence_spans=["You are under digital arrest", "Do not disconnect the call"],
+    )
+    app.dependency_overrides[get_gemini_service] = lambda: FakeGeminiService(fake_evidence)
+
+    valid_wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00"
+    valid_webm = b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01"
+    valid_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00"
+    valid_m4a = b"\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00"
+
+    with patch(
+        "app.main.verify_with_grounding",
+        new=AsyncMock(return_value=VerificationResult(performed=False, status="not_requested")),
+    ):
+        for fname, payload, mime in [
+            ("call.wav", valid_wav, "audio/wav"),
+            ("live.webm", valid_webm, "audio/webm"),
+            ("voicemail.mp3", valid_mp3, "audio/mpeg"),
+            ("ios_call.m4a", valid_m4a, "audio/x-m4a"),
+        ]:
+            resp = client.post(
+                "/api/v1/analyze/file",
+                files={"file": (fname, payload, mime)},
+                data={"verification_requested": "false", "context": "Unknown caller on phone"},
+            )
+            assert resp.status_code == 200, f"Failed for {fname}: {resp.text}"
+            body = resp.json()
+            assert body["risk_category"] == "HIGH_RISK"
+            assert "digital arrest" in (body["transcript_excerpt"] or "").lower()
+            assert any(i["code"] == "vishing_coercion_or_impersonation" for i in body["indicators"])
+
+    # Spoofed audio header -> 400
+    spoof_audio = client.post(
+        "/api/v1/analyze/file",
+        files={"file": ("fake.mp3", b"NOT_REAL_AUDIO", "audio/mpeg")},
+    )
+    assert spoof_audio.status_code == 400
 
 
 def test_agent_thinking_returned_when_present(client: TestClient) -> None:

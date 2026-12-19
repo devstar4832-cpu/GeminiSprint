@@ -29,6 +29,8 @@ class ExtractedEvidence(BaseModel):
     asks_pin_to_receive_money: bool = False
     asks_otp_pin_password: bool = False
     asks_remote_screen_share: bool = False
+    vishing_coercion_detected: bool = False
+    transcript_excerpt: Optional[str] = None
     urls_found: list[str] = Field(default_factory=list)
     upi_ids_found: list[str] = Field(default_factory=list)
     phone_numbers_found: list[str] = Field(default_factory=list)
@@ -109,6 +111,7 @@ class AnalysisResponse(BaseModel):
     uncertainties: list[str] = Field(default_factory=list)
     recommended_actions: list[str] = Field(default_factory=list)
     report_draft: Optional[IncidentReportDraft] = None
+    transcript_excerpt: Optional[str] = None
     agent_thinking: Optional[str] = None
     decision_trace: list[str] = Field(default_factory=list)
     disclaimer: str

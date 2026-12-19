@@ -143,6 +143,20 @@ _REMOTE_ACCESS_REGEX = re.compile(
     r"(?i)\b(anydesk|teamviewer|quicksupport|rustdesk|screen\s*share|share\s+(?:your\s+)?screen)\b"
 )
 
+_VISHING_COERCION_REGEX = re.compile(
+    r"(?i)(?:"
+    r"digital\s+arrest"
+    r"|(?:do\s+not|don't)\s+(?:disconnect|hang\s*up|cut\s+the\s+call|tell\s+(?:anyone|your\s+family))"
+    r"|stay\s+on\s+(?:the\s+|this\s+)?(?:call|line|video\s*call|skype|whatsapp\s*call)"
+    r"|(?:call|phone)\s+mat\s+kaat(?:na|o)|kisi\s+ko\s+mat\s+bata(?:na|o)"
+    r"|(?:transfer|move|deposit|send)\s+(?:your\s+)?(?:money|funds?|balance|amount)\s+(?:to|into)\s+(?:a\s+|an\s+|the\s+)?(?:safe|verification|rbi|reserve\s+bank|court|police|secret)\s*account"
+    r"|(?:press|dial)\s+[0-9]\s+(?:now\s+)?(?:to\s+)?(?:speak|talk|connect|avoid|stop).{0,40}(?:officer|trai|block|disconnect|police|customs|customer\s*care)"
+    r"|(?:cbi|ed|ncb|mumbai\s+police|cyber\s+police|narcotics|customs)\s+(?:officer|department|headquarters|warrant|investigation|arrest|video\s*call)"
+    r"|aadhaar\s+(?:number\s+)?(?:is\s+)?(?:linked|used|involved)\s+(?:in|with)\s+(?:money\s+laundering|drugs|narcotics|illegal\s+parcel|fraud)"
+    r"|read\s+(?:out\s+)?(?:the\s+)?(?:otp|6[\s-]*digit\s+(?:code|otp))"
+    r")"
+)
+
 _URGENCY_REGEX = re.compile(
     r"(?i)(?:"
     r"account\s+(?:will\s+be\s+|has\s+been\s+)?(?:blocked|frozen|suspended|deactivated)"
@@ -536,7 +550,32 @@ def evaluate_rules(
             )
         )
 
-    # 4. Suspicious APK sideload link
+    # 4. Voice phishing (vishing) coercion / authority impersonation
+    vishing_match = _VISHING_COERCION_REGEX.search(raw_text)
+    if evidence.vishing_coercion_detected or vishing_match:
+        quote = (
+            vishing_match.group(0)
+            if vishing_match
+            else _first_matching_quote(
+                evidence.evidence_spans,
+                "Voice-phishing (vishing) coercion or authority impersonation detected",
+            )
+        )
+        indicators.append(
+            RuleIndicator(
+                code="vishing_coercion_or_impersonation",
+                title="Voice Phishing (Vishing) Coercion or Impersonation",
+                severity="high",
+                evidence=quote,
+                explanation=(
+                    "Scammers impersonate Police, CBI, ED, Customs, TRAI, or Bank fraud desks over voice/video calls "
+                    "using fake 'Digital Arrest' warrants, 'press 1 to avoid SIM block' IVRs, secrecy demands ('do not hang up or tell family'), "
+                    "or requests to move money to a 'safe/RBI verification account'. Real authorities never do this—hang up immediately."
+                ),
+            )
+        )
+
+    # 5. Suspicious APK sideload link
     apk_match = _APK_LINK_REGEX.search(raw_text)
     if apk_match:
         indicators.append(

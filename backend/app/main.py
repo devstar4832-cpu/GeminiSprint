@@ -51,7 +51,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
     return response
 
 
@@ -198,7 +198,13 @@ async def analyze_file(
         settings=settings,
     )
     raw_evidence_text = "\n".join(
-        part for part in [normalized_context, *evidence.evidence_spans] if part
+        part
+        for part in [
+            normalized_context,
+            evidence.transcript_excerpt or "",
+            *evidence.evidence_spans,
+        ]
+        if part
     )
     return build_analysis_response(
         input_description=f"Uploaded file '{filename}' ({detected_mime}, {len(file_bytes)} bytes)",
@@ -374,7 +380,13 @@ async def analyze_file_stream(
             ),
             input_description=f"Uploaded file '{filename}' ({detected_mime}, {len(file_bytes)} bytes)",
             raw_text_builder=lambda ev: "\n".join(
-                part for part in [normalized_context, *ev.evidence_spans] if part
+                part
+                for part in [
+                    normalized_context,
+                    ev.transcript_excerpt or "",
+                    *ev.evidence_spans,
+                ]
+                if part
             ),
             verification_requested=verification_requested,
             settings=settings,

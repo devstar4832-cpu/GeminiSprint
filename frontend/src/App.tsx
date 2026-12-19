@@ -16,7 +16,11 @@ import {
   HttpApiError,
 } from "./api";
 import { HeaderBanner } from "./components/HeaderBanner";
-import { InputPanel, type InputTab } from "./components/InputPanel";
+import {
+  InputPanel,
+  type InputTab,
+  type VoiceSubMode,
+} from "./components/InputPanel";
 import { ResultDashboard } from "./components/ResultDashboard";
 import { SampleBar } from "./components/SampleBar";
 import { ThinkingPanel } from "./components/ThinkingPanel";
@@ -87,7 +91,11 @@ export function App() {
   const [textContent, setTextContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileContext, setFileContext] = useState("");
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioContext, setAudioContext] = useState("");
+  const [voiceSubMode, setVoiceSubMode] = useState<VoiceSubMode>("dictate");
   const [verificationRequested, setVerificationRequested] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -194,7 +202,6 @@ export function App() {
         if (controller.signal.aborted || streamErr instanceof HttpApiError) {
           throw streamErr;
         }
-        // Fallback to non-streaming endpoint if SSE transport fails on a buffering proxy
         setStreamStage("extracting");
         setStreamStatus("Retrying via standard response...");
         data = await analyzeText(content, verify, controller.signal);
@@ -224,18 +231,21 @@ export function App() {
     }
   };
 
-  const runFileAnalysis = async () => {
-    if (!selectedFile) return;
+  const runMediaAnalysis = async (
+    targetFile: File,
+    targetContext: string,
+    statusMessage: string
+  ) => {
     const controller = beginRequest();
     setAnalyzedText(null);
-    setStreamStatus("Uploading artifact & streaming Gemini thoughts...");
+    setStreamStatus(statusMessage);
     try {
       let data: AnalysisResponse;
       try {
         data = await analyzeFileStream(
-          selectedFile,
+          targetFile,
           verificationRequested,
-          fileContext,
+          targetContext,
           {
             signal: controller.signal,
             onStatus: (stage, msg) => {
@@ -252,9 +262,9 @@ export function App() {
         setStreamStage("extracting");
         setStreamStatus("Retrying via standard response...");
         data = await analyzeFile(
-          selectedFile,
+          targetFile,
           verificationRequested,
-          fileContext,
+          targetContext,
           controller.signal
         );
       }
@@ -263,13 +273,13 @@ export function App() {
         if (!liveThinking && data.agent_thinking) {
           setLiveThinking(data.agent_thinking);
         }
-        recordHistory(data, selectedFile.name, null);
+        recordHistory(data, targetFile.name, null);
         scrollToResult();
       }
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(
-        err instanceof Error ? err.message : "Failed to analyze uploaded file."
+        err instanceof Error ? err.message : "Failed to analyze uploaded artifact."
       );
     } finally {
       if (abortRef.current === controller) {
@@ -279,9 +289,32 @@ export function App() {
     }
   };
 
+  const runFileAnalysis = async () => {
+    if (!selectedFile) return;
+    await runMediaAnalysis(
+      selectedFile,
+      fileContext,
+      "Uploading artifact & streaming Gemini thoughts..."
+    );
+  };
+
+  const runAudioAnalysis = async () => {
+    if (!audioFile) return;
+    await runMediaAnalysis(
+      audioFile,
+      audioContext || "Voice call recording / voicemail for vishing check",
+      "Transcribing call audio & checking voice-phishing signals..."
+    );
+  };
+
   const handleSelectSample = (sample: SampleScenario) => {
     setActiveSampleId(sample.id);
-    setActiveTab("text");
+    if (sample.id === "digital-arrest-vishing") {
+      setActiveTab("voice");
+      setVoiceSubMode("dictate");
+    } else {
+      setActiveTab("text");
+    }
     setTextContent(sample.content);
     setVerificationRequested(sample.verificationRecommended);
     setError(null);
@@ -312,10 +345,16 @@ export function App() {
   };
 
   const handleRetry = () => {
-    if (activeTab === "text" && textContent.trim()) {
+    if (
+      (activeTab === "text" ||
+        (activeTab === "voice" && voiceSubMode === "dictate")) &&
+      textContent.trim()
+    ) {
       void runTextAnalysis(textContent, verificationRequested);
     } else if (activeTab === "file" && selectedFile) {
       void runFileAnalysis();
+    } else if (activeTab === "voice" && voiceSubMode === "audio" && audioFile) {
+      void runAudioAnalysis();
     }
   };
 
@@ -349,8 +388,16 @@ export function App() {
           onFileChange={setSelectedFile}
           fileContext={fileContext}
           onFileContextChange={setFileContext}
+          audioFile={audioFile}
+          onAudioFileChange={setAudioFile}
+          audioContext={audioContext}
+          onAudioContextChange={setAudioContext}
+          voiceSubMode={voiceSubMode}
+          onVoiceSubModeChange={setVoiceSubMode}
           verificationRequested={verificationRequested}
           onVerificationChange={setVerificationRequested}
+          autoSpeak={autoSpeak}
+          onAutoSpeakChange={setAutoSpeak}
           loading={loading}
           error={error}
           onSubmitText={() => {
@@ -364,6 +411,7 @@ export function App() {
             );
           }}
           onSubmitFile={() => void runFileAnalysis()}
+          onSubmitAudio={() => void runAudioAnalysis()}
           onCancel={handleCancel}
           onRetry={handleRetry}
         />
@@ -483,7 +531,11 @@ export function App() {
         {/* Result Cockpit & Thinking Panel */}
         <div ref={resultSectionRef} className="space-y-5 scroll-mt-4">
           {result && (
-            <ResultDashboard result={result} analyzedText={analyzedText} />
+            <ResultDashboard
+              result={result}
+              analyzedText={analyzedText}
+              autoSpeak={autoSpeak}
+            />
           )}
 
           {showThinkingPanel && (

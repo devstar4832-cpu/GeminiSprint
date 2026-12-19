@@ -70,6 +70,10 @@ def build_recommended_actions(
     actions: list[str] = []
 
     if risk_category == "HIGH_RISK":
+        if "vishing_coercion_or_impersonation" in codes:
+            actions.append(
+                "HANG UP IMMEDIATELY if you are still on the call or video call. No real Police, CBI, ED, TRAI, or bank officer conducts 'Digital Arrest', orders you not to disconnect, or asks you to transfer money to a 'safe/verification account'."
+            )
         actions.append("Do NOT send money, scan QR codes, click links, or share OTPs/PINs.")
         if "remote_access_app_request" in codes:
             actions.append(
@@ -222,6 +226,7 @@ def build_analysis_response(
         uncertainties=evidence.uncertainties,
         recommended_actions=recommended_actions,
         report_draft=report_draft,
+        transcript_excerpt=evidence.transcript_excerpt,
         agent_thinking=agent_thinking,
         decision_trace=decision_trace,
         disclaimer=SAFETY_DISCLAIMER,

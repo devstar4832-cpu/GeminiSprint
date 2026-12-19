@@ -19,6 +19,9 @@ import {
   Square,
   CheckSquare,
   Filter,
+  Volume2,
+  VolumeX,
+  AudioLines,
 } from "lucide-react";
 import type {
   AnalysisResponse,
@@ -32,6 +35,7 @@ import { ReportDraftCard } from "./ReportDraftCard";
 interface ResultDashboardProps {
   result: AnalysisResponse;
   analyzedText?: string | null;
+  autoSpeak?: boolean;
 }
 
 const CATEGORY_STYLES: Record<
@@ -197,7 +201,11 @@ function isSafeHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url.trim());
 }
 
-export function ResultDashboard({ result, analyzedText = null }: ResultDashboardProps) {
+export function ResultDashboard({
+  result,
+  analyzedText = null,
+  autoSpeak = false,
+}: ResultDashboardProps) {
   const theme = CATEGORY_STYLES[result.risk_category];
   const CategoryIcon = theme.Icon;
   const groundingBadge =
@@ -208,6 +216,42 @@ export function ResultDashboard({ result, analyzedText = null }: ResultDashboard
   const [highlightedIdx, setHighlightedIdx] = useState<number | null>(null);
   const [checkedActions, setCheckedActions] = useState<Record<number, boolean>>({});
   const [sharedCopied, setSharedCopied] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const ttsSupported =
+    typeof window !== "undefined" && "speechSynthesis" in window;
+
+  const stopSpeaking = () => {
+    if (ttsSupported) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const speakVerdict = () => {
+    if (!ttsSupported) return;
+    window.speechSynthesis.cancel();
+    const topReasons =
+      result.indicators.length > 0
+        ? `Key warning: ${result.indicators
+            .slice(0, 2)
+            .map((i) => i.title)
+            .join(", ")}.`
+        : "No known scam indicators were triggered.";
+    const script = `${theme.headline}. ${result.summary} ${topReasons} ${theme.actionText}`;
+    const utterance = new SpeechSynthesisUtterance(script);
+    utterance.lang = "en-IN";
+    utterance.rate = 0.98;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase() === "en-in") ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+    if (preferred) utterance.voice = preferred;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  };
 
   // Reset interactive local state when switching to a different analysis result
   useEffect(() => {
@@ -215,6 +259,16 @@ export function ResultDashboard({ result, analyzedText = null }: ResultDashboard
     setHighlightedIdx(null);
     setCheckedActions({});
     setSharedCopied(false);
+    stopSpeaking();
+    if (autoSpeak && ttsSupported) {
+      speakVerdict();
+    }
+    return () => {
+      if (ttsSupported) {
+        window.speechSynthesis.cancel();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result.analysis_id]);
 
   const counts = useMemo(() => {
@@ -242,6 +296,11 @@ export function ResultDashboard({ result, analyzedText = null }: ResultDashboard
     const built = buildHighlightedSegments(analyzedText, result.indicators);
     return built.matchedCount > 0 ? built : null;
   }, [analyzedText, result.indicators]);
+
+  const highlightedTranscript = useMemo(() => {
+    if (!result.transcript_excerpt || !result.transcript_excerpt.trim()) return null;
+    return buildHighlightedSegments(result.transcript_excerpt, result.indicators);
+  }, [result.transcript_excerpt, result.indicators]);
 
   const completedActionCount = useMemo(
     () =>
@@ -366,6 +425,25 @@ export function ResultDashboard({ result, analyzedText = null }: ResultDashboard
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {ttsSupported && (
+              <button
+                type="button"
+                onClick={isSpeaking ? stopSpeaking : speakVerdict}
+                className="inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-1 text-xs font-semibold text-white transition"
+              >
+                {isSpeaking ? (
+                  <>
+                    <VolumeX className="h-3.5 w-3.5" />
+                    <span>Stop Voice</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>Read Aloud</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCopyShareAlert}
@@ -555,6 +633,43 @@ export function ResultDashboard({ result, analyzedText = null }: ResultDashboard
           </div>
         </div>
       </section>
+
+      {/* Extracted Call Audio Transcript (from recorded/uploaded audio) */}
+      {highlightedTranscript && (
+        <section className="bg-white rounded-xl border border-purple-200 p-4 sm:p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AudioLines className="h-4 w-4 text-purple-700" />
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                Call Audio Transcript (Extracted by Gemini)
+              </h3>
+            </div>
+            {highlightedTranscript.matchedCount > 0 && (
+              <span className="text-xs text-slate-500">
+                Click highlighted phrases to jump to matched rule
+              </span>
+            )}
+          </div>
+
+          <div className="rounded-lg bg-purple-50/40 border border-purple-200/80 p-3.5 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap break-words font-mono">
+            {highlightedTranscript.segments.map((seg, idx) =>
+              seg.indicatorIdx !== null && seg.severity ? (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => jumpToIndicator(seg.indicatorIdx!)}
+                  title={`${seg.title} — click to inspect`}
+                  className={`inline rounded px-1 py-0.5 mx-0.5 font-semibold transition cursor-pointer ${SEVERITY_HIGHLIGHT[seg.severity]}`}
+                >
+                  {seg.text}
+                </button>
+              ) : (
+                <span key={idx}>{seg.text}</span>
+              )
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Interactive Inline Highlighted Evidence View (for text scans with matches) */}
       {highlightedMessage && (

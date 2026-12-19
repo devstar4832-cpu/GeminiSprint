@@ -320,3 +320,23 @@ def test_fallback_evidence_extracts_deterministic_artifacts() -> None:
     assert "http://bad.xyz/pay" in ev.urls_found
     assert "rahul99@okaxis" in ev.upi_ids_found
     assert "9876543210" in ev.phone_numbers_found
+
+
+def test_vishing_coercion_rule_positive_and_negative() -> None:
+    for script in (
+        "TRAI automated call: Press 1 now to speak to officer or your mobile number will be blocked.",
+        "This is CBI officer. You are under digital arrest. Stay on the video call and transfer your money to RBI verification account.",
+        "Phone mat kaatna, kisi ko mat batana, warna police arrest warrant aa jayega.",
+        "Please read out the 6 digit OTP right now to cancel the transaction.",
+    ):
+        inds, _, _ = evaluate_rules(_base_evidence(), raw_text=script)
+        assert any(
+            i.code == "vishing_coercion_or_impersonation" and i.severity == "high"
+            for i in inds
+        ), f"Expected vishing rule on: {script}"
+
+    safe_inds, _, _ = evaluate_rules(
+        _base_evidence(),
+        raw_text="Hi, calling from courier office to confirm your delivery address for today afternoon.",
+    )
+    assert all(i.code != "vishing_coercion_or_impersonation" for i in safe_inds)

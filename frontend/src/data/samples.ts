@@ -18,6 +18,14 @@ export const SAMPLE_SCENARIOS: SampleScenario[] = [
       "URGENT: Dear SBI customer your YONO KYC expires in 2 hours! Update PAN now at http://sbi-kyc-verify88.xyz/update or account will be frozen.",
   },
   {
+    id: "digital-arrest-vishing",
+    label: "TRAI / CBI 'Digital Arrest' Call",
+    badge: "Voice Phishing",
+    verificationRecommended: false,
+    content:
+      "Automated TRAI call: Your mobile number will be disconnected in 2 hours. Press 1 now to speak to officer. Officer: This is Mumbai Police CBI cyber cell. Your Aadhaar is linked to a money laundering parcel. You are under digital arrest — do not disconnect the video call, don't tell your family, and transfer ₹50,000 to RBI verification account immediately.",
+  },
+  {
     id: "doctored-invoice",
     label: "Doctored Vendor Invoice",
     badge: "Invoice Fraud",
@@ -27,7 +35,7 @@ export const SAMPLE_SCENARIOS: SampleScenario[] = [
   },
   {
     id: "legit-bank-alert",
-    label: "Legitimate Bank Alert (Safe Control)",
+    label: "Legitimate Bank Alert (Safe)",
     badge: "Safe Control",
     verificationRecommended: true,
     content:
