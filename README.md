@@ -101,6 +101,7 @@ For full architecture diagrams, security controls, and pipeline details, see **[
 | **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | System diagrams, AI vs. deterministic boundary, SSE flow, voice pipeline, multilingual design, and security controls |
 | **[docs/API.md](docs/API.md)** | Full REST & SSE endpoint reference, request/response schemas, supported languages & file types, `curl` examples |
 | **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** | Cloud Run Dockerfile build, `.dockerignore`/`.gitignore` pitfalls, Artifact Registry attestation note, Secret Manager setup, and Git trigger guide |
+| **[docs/VICTIM_RECOVERY_GUIDE.md](docs/VICTIM_RECOVERY_GUIDE.md)** | Golden Hour steps, `1930`/`cybercrime.gov.in`/`npci.org.in`/`cms.rbi.org.in`/`Chakshu`, RBI 3-day policy, evidence checklist, and recovery-scam warning |
 
 ---
 

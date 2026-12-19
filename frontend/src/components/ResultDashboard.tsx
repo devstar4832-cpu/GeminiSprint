@@ -22,6 +22,7 @@ import {
   Volume2,
   VolumeX,
   AudioLines,
+  LifeBuoy,
 } from "lucide-react";
 import type {
   AnalysisResponse,
@@ -29,6 +30,7 @@ import type {
   RiskCategory,
   RuleIndicator,
 } from "../types";
+import { RECOVERY_COPY } from "../data/recoveryGuide";
 import { UI_COPY, getLanguageMeta, type AppLanguage } from "../i18n";
 import { ReportDraftCard } from "./ReportDraftCard";
 
@@ -37,6 +39,7 @@ interface ResultDashboardProps {
   analyzedText?: string | null;
   autoSpeak?: boolean;
   language?: AppLanguage;
+  onOpenRecoveryGuide?: () => void;
 }
 
 const CATEGORY_STYLES: Record<
@@ -213,8 +216,10 @@ export function ResultDashboard({
   analyzedText = null,
   autoSpeak = false,
   language = "en",
+  onOpenRecoveryGuide,
 }: ResultDashboardProps) {
   const copy = UI_COPY[language];
+  const rCopy = RECOVERY_COPY[language];
   const langMeta = getLanguageMeta(language);
   const theme = CATEGORY_STYLES[result.risk_category];
   const headlineText = copy.verdictHeadline[result.risk_category];
@@ -543,6 +548,16 @@ export function ResultDashboard({
                   <span>{copy.chakshuReport}</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
+                {onOpenRecoveryGuide && (
+                  <button
+                    type="button"
+                    onClick={onOpenRecoveryGuide}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-300 px-3 py-1.5 text-xs font-bold text-rose-900 transition"
+                  >
+                    <LifeBuoy className="h-3.5 w-3.5" />
+                    <span>{rCopy.openFullGuide}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1000,7 +1015,11 @@ export function ResultDashboard({
 
       {/* 1930 Report Draft */}
       {result.report_draft && (
-        <ReportDraftCard draft={result.report_draft} language={language} />
+        <ReportDraftCard
+          draft={result.report_draft}
+          language={language}
+          onOpenRecoveryGuide={onOpenRecoveryGuide}
+        />
       )}
     </div>
   );

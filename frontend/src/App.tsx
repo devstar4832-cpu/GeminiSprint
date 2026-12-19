@@ -22,8 +22,10 @@ import {
   type VoiceSubMode,
 } from "./components/InputPanel";
 import { ResultDashboard } from "./components/ResultDashboard";
+import { RecoveryGuideModal } from "./components/RecoveryGuideModal";
 import { SampleBar } from "./components/SampleBar";
 import { ThinkingPanel } from "./components/ThinkingPanel";
+import { RECOVERY_COPY } from "./data/recoveryGuide";
 import { SAMPLE_SCENARIOS } from "./data/samples";
 import { UI_COPY, LANGUAGE_OPTIONS, type AppLanguage } from "./i18n";
 import type { AnalysisResponse, RiskCategory, SampleScenario } from "./types";
@@ -120,6 +122,7 @@ export function App() {
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [streamStage, setStreamStage] = useState<string>("reading");
   const [thinkingOpen, setThinkingOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [history, setHistory] = useState<ScanHistoryEntry[]>(() =>
     loadSessionHistory()
   );
@@ -395,7 +398,11 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-100/80 via-slate-50 to-slate-50">
-      <HeaderBanner language={language} onLanguageChange={setLanguage} />
+      <HeaderBanner
+        language={language}
+        onLanguageChange={setLanguage}
+        onOpenRecoveryGuide={() => setRecoveryOpen(true)}
+      />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         <SampleBar
@@ -565,6 +572,7 @@ export function App() {
               analyzedText={analyzedText}
               autoSpeak={autoSpeak}
               language={language}
+              onOpenRecoveryGuide={() => setRecoveryOpen(true)}
             />
           )}
 
@@ -587,6 +595,13 @@ export function App() {
             KavachPay AI — Decision-support triage only • Never share OTPs or enter UPI PIN to receive money
           </p>
           <div className="flex flex-wrap items-center gap-3 font-semibold">
+            <button
+              type="button"
+              onClick={() => setRecoveryOpen(true)}
+              className="text-indigo-700 hover:text-indigo-900 transition"
+            >
+              {RECOVERY_COPY[language].modalTitle}
+            </button>
             <a
               href="tel:1930"
               className="text-rose-700 hover:text-rose-800 transition"
@@ -602,6 +617,22 @@ export function App() {
               cybercrime.gov.in
             </a>
             <a
+              href="https://www.npci.org.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-600 hover:text-slate-900 transition"
+            >
+              npci.org.in
+            </a>
+            <a
+              href="https://cms.rbi.org.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-600 hover:text-slate-900 transition"
+            >
+              cms.rbi.org.in
+            </a>
+            <a
               href="https://sancharsaathi.gov.in/sfc/"
               target="_blank"
               rel="noopener noreferrer"
@@ -612,6 +643,12 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      <RecoveryGuideModal
+        open={recoveryOpen}
+        onClose={() => setRecoveryOpen(false)}
+        language={language}
+      />
     </div>
   );
 }

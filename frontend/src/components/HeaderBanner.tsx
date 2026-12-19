@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, AlertTriangle, PhoneCall, Activity, Languages } from "lucide-react";
+import { ShieldCheck, AlertTriangle, PhoneCall, Activity, Languages, LifeBuoy } from "lucide-react";
+import { RECOVERY_COPY } from "../data/recoveryGuide";
 import { LANGUAGE_OPTIONS, UI_COPY, type AppLanguage } from "../i18n";
 
 interface HeaderBannerProps {
   language: AppLanguage;
   onLanguageChange: (lang: AppLanguage) => void;
+  onOpenRecoveryGuide?: () => void;
 }
 
 interface HealthState {
@@ -12,8 +14,13 @@ interface HealthState {
   model?: string;
 }
 
-export function HeaderBanner({ language, onLanguageChange }: HeaderBannerProps) {
+export function HeaderBanner({
+  language,
+  onLanguageChange,
+  onOpenRecoveryGuide,
+}: HeaderBannerProps) {
   const copy = UI_COPY[language];
+  const rCopy = RECOVERY_COPY[language];
   const [health, setHealth] = useState<HealthState>({ state: "checking" });
 
   useEffect(() => {
@@ -141,6 +148,17 @@ export function HeaderBanner({ language, onLanguageChange }: HeaderBannerProps) 
                 ))}
               </select>
             </label>
+
+            {onOpenRecoveryGuide && (
+              <button
+                type="button"
+                onClick={onOpenRecoveryGuide}
+                className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 px-3 py-1.5 text-xs font-semibold text-amber-200 transition"
+              >
+                <LifeBuoy className="h-3.5 w-3.5 shrink-0" />
+                <span>{rCopy.triggerLabel}</span>
+              </button>
+            )}
 
             <a
               href="tel:1930"
