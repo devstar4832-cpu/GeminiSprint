@@ -152,7 +152,6 @@ GeminiSprint/
             ├── InputPanel.tsx      # Text, Screenshot/PDF & Voice/Call Shield tabs
             ├── ResultDashboard.tsx # Verdict hero, TTS, highlights, filters, checklist
             ├── ReportDraftCard.tsx # 1930 / cybercrime.gov.in / Chakshu draft card
-            ├── DecisionTrace.tsx   # Collapsible AI vs. rules audit trace
             └── ThinkingPanel.tsx   # Live Gemini reasoning viewer
 ```
 

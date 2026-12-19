@@ -152,8 +152,8 @@ export function ThinkingPanel({
               </span>
             ) : (
               <span className="text-slate-400">
-                No model thought summary was emitted for this response. Inspect the
-                Decision Trace below for the extracted evidence and rule steps.
+                No model thought summary was emitted for this response. Review the
+                Matched Risk Indicators above for the extracted evidence and safety checks.
               </span>
             )}
           </div>

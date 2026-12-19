@@ -394,7 +394,7 @@ export function App() {
   const thinkingText = result?.agent_thinking ?? (liveThinking || null);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-100/80 via-slate-50 to-slate-50">
       <HeaderBanner language={language} onLanguageChange={setLanguage} />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -580,6 +580,38 @@ export function App() {
           )}
         </div>
       </main>
+
+      <footer className="mt-8 border-t border-slate-200/80 bg-white/80 backdrop-blur-xs">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-500">
+          <p className="font-medium text-slate-600">
+            KavachPay AI — Decision-support triage only • Never share OTPs or enter UPI PIN to receive money
+          </p>
+          <div className="flex flex-wrap items-center gap-3 font-semibold">
+            <a
+              href="tel:1930"
+              className="text-rose-700 hover:text-rose-800 transition"
+            >
+              Helpline 1930
+            </a>
+            <a
+              href="https://cybercrime.gov.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-600 hover:text-slate-900 transition"
+            >
+              cybercrime.gov.in
+            </a>
+            <a
+              href="https://sancharsaathi.gov.in/sfc/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-600 hover:text-slate-900 transition"
+            >
+              Chakshu Portal
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

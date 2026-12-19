@@ -30,7 +30,6 @@ import type {
   RuleIndicator,
 } from "../types";
 import { UI_COPY, getLanguageMeta, type AppLanguage } from "../i18n";
-import { DecisionTrace } from "./DecisionTrace";
 import { ReportDraftCard } from "./ReportDraftCard";
 
 interface ResultDashboardProps {
@@ -88,6 +87,12 @@ const SEVERITY_BADGE: Record<IndicatorSeverity, string> = {
   high: "bg-rose-100 text-rose-800 border-rose-200",
   medium: "bg-amber-100 text-amber-800 border-amber-200",
   low: "bg-slate-100 text-slate-700 border-slate-200",
+};
+
+const SEVERITY_ACCENT: Record<IndicatorSeverity, string> = {
+  high: "border-l-4 border-l-rose-500",
+  medium: "border-l-4 border-l-amber-500",
+  low: "border-l-4 border-l-slate-400",
 };
 
 const SEVERITY_HIGHLIGHT: Record<IndicatorSeverity, string> = {
@@ -543,41 +548,53 @@ export function ResultDashboard({
           </div>
 
           {/* Signal Breakdown Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 transition ${
+                counts.high > 0
+                  ? "bg-rose-50/90 border-rose-200/90"
+                  : "bg-white/90 border-slate-200/80"
+              }`}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 {copy.highFlags}
               </p>
               <p
-                className={`text-lg font-extrabold ${
+                className={`text-2xl font-extrabold tabular-nums leading-tight mt-0.5 ${
                   counts.high > 0 ? "text-rose-700" : "text-slate-800"
                 }`}
               >
                 {counts.high}
               </p>
             </div>
-            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 transition ${
+                counts.medium + counts.low > 0
+                  ? "bg-amber-50/90 border-amber-200/90"
+                  : "bg-white/90 border-slate-200/80"
+              }`}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 {copy.medLowFlags}
               </p>
               <p
-                className={`text-lg font-extrabold ${
+                className={`text-2xl font-extrabold tabular-nums leading-tight mt-0.5 ${
                   counts.medium > 0 ? "text-amber-700" : "text-slate-800"
                 }`}
               >
                 {counts.medium + counts.low}
               </p>
             </div>
-            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl bg-emerald-50/85 border border-emerald-200/80 px-3.5 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/80">
                 {copy.safeChecks}
               </p>
-              <p className="text-lg font-extrabold text-emerald-700">
+              <p className="text-2xl font-extrabold tabular-nums text-emerald-700 leading-tight mt-0.5">
                 {result.safe_signals.length}
               </p>
             </div>
-            <div className="rounded-lg bg-white/85 border border-slate-200/80 px-3 py-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-xl bg-white/90 border border-slate-200/80 px-3.5 py-2.5 flex flex-col justify-between">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 {copy.webGrounding}
               </p>
               <p className="text-xs font-bold text-slate-800 mt-1 truncate">
@@ -761,20 +778,20 @@ export function ResultDashboard({
               <div
                 key={`${ind.code}-${originalIdx}`}
                 id={`indicator-card-${originalIdx}`}
-                className={`rounded-xl border p-3.5 space-y-2 transition-all ${
+                className={`rounded-xl border ${SEVERITY_ACCENT[ind.severity]} p-4 space-y-2.5 transition-all ${
                   highlightedIdx === originalIdx
-                    ? "border-indigo-500 bg-indigo-50/40 animate-indicator-flash"
-                    : "border-slate-200 bg-slate-50/50"
+                    ? "border-indigo-500 bg-indigo-50/45 shadow-sm animate-indicator-flash"
+                    : "border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-xs"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${SEVERITY_BADGE[ind.severity]}`}
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${SEVERITY_BADGE[ind.severity]}`}
                     >
                       {ind.severity}
                     </span>
-                    <span className="text-sm font-semibold text-slate-900">
+                    <span className="text-sm font-bold text-slate-900">
                       {ind.title}
                     </span>
                   </div>
@@ -783,8 +800,9 @@ export function ResultDashboard({
                   </span>
                 </div>
 
-                <div className="rounded-md bg-white border border-slate-200 px-3 py-1.5 text-xs font-mono text-slate-800 break-words">
-                  {copy.evidenceLabel} &ldquo;{ind.evidence}&rdquo;
+                <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2 text-xs font-mono text-slate-800 break-words">
+                  <span className="text-slate-500 font-semibold">{copy.evidenceLabel}</span>{" "}
+                  &ldquo;{ind.evidence}&rdquo;
                 </div>
 
                 <p className="text-sm text-slate-700 leading-relaxed">
@@ -984,9 +1002,6 @@ export function ResultDashboard({
       {result.report_draft && (
         <ReportDraftCard draft={result.report_draft} language={language} />
       )}
-
-      {/* Collapsible Decision Trace */}
-      <DecisionTrace steps={result.decision_trace} language={language} />
     </div>
   );
 }

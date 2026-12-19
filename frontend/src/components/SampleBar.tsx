@@ -110,10 +110,10 @@ export function SampleBar({
               type="button"
               disabled={disabled}
               onClick={() => onSelectSample(sample)}
-              className={`group text-left rounded-xl border p-3 flex flex-col justify-between gap-2 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`group text-left rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
                 isActive
-                  ? meta.activeBorder
-                  : `border-slate-200 bg-slate-50/50 ${meta.hoverBorder}`
+                  ? `${meta.activeBorder} shadow-sm`
+                  : `border-slate-200 bg-slate-50/60 hover:-translate-y-0.5 hover:shadow-sm ${meta.hoverBorder}`
               }`}
             >
               <div className="flex items-center justify-between gap-1.5">
